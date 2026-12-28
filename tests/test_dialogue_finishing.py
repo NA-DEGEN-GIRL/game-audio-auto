@@ -40,8 +40,10 @@ def test_routing_exposes_density_only_for_gemini_by_default(tmp_path, monkeypatc
     assert plan(tmp_path, dialogue(dialogue_processing="none"), Settings())["dialogue_processing"] == "none"
     auto = dialogue().model_copy(update={"provider": "auto"})
     selected = plan(tmp_path, auto, Settings())
-    assert selected["provider"] == "elevenlabs" and selected["dialogue_processing"] == "none"
-    assert plan(tmp_path, auto.model_copy(update={"dialogue_processing": "density"}),
+    assert selected["provider"] == "gemini" and selected["dialogue_processing"] == "density"
+    named = auto.model_copy(update={"provider": "elevenlabs"})
+    assert plan(tmp_path, named, Settings())["dialogue_processing"] == "none"
+    assert plan(tmp_path, named.model_copy(update={"dialogue_processing": "density"}),
                 Settings())["dialogue_processing"] == "density"
     with pytest.raises(ValueError, match="Dialogue processing"):
         GenerateRequest(name="invalid", kind="sfx", prompt="bang", duration_seconds=1,

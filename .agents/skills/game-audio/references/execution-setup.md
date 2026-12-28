@@ -5,10 +5,9 @@
 ## Inspect before installing
 
 When the user asks to install/setup this skill on another computer, inspect the
-OS, existing runtime, Python, required tools and (only for a selected model) GPU
-and disk capacity. Use the user's existing runtime and authenticated tools when
+OS, existing runtime, Python and required tools. Use the user's existing runtime and authenticated tools when
 usable. Ask only for missing choices that affect the requested capability:
-installation directory when nonstandard, selected optional model, or credentials.
+installation directory when nonstandard, or credentials.
 Do not ask for API secrets in chat. Use a private local key file/environment,
 validate through a read-only account check, and report only configured/verified.
 Copy a key to another host only with the user's authorization.
@@ -50,15 +49,16 @@ the same commands. A private native runtime can coexist with a managed SSH
 projection; do not edit a generated projection as the source of truth.
 
 Install FFmpeg and the core Python dependencies for import, edits and analysis.
-For ElevenLabs, use an already authenticated tool or the runtime's
+Effects, ambience and instrumental music come from the `hub-soundgen` skill: install it and
+connect Account Hub MCP as its own documentation describes. The runtime needs no
+key for that route; import the WAV on the computer that ran the Hub.
+For ElevenLabs, needed for songs with lyrics and when chosen, use an already authenticated tool or the runtime's
 `.secrets/elevenlabs_api_key` / `ELEVENLABS_API_KEY`; do not copy Windows path
 settings or its .venv to Linux. Use `doctor --online` for a read-only validation.
-For default acted character/NPC dialogue or explicitly selected Gemini, use `.secrets/gemini_api_key` and
+For speech, use `.secrets/gemini_api_key` and
 `gemini-voices` for its separate read-only access check; see
-[character voices](character-voices.md). Both API routes work without a GPU or
-downloaded generation models.
-Read local-models.md only for a selected ACE-Step, Stable Audio or Qwen backend;
-core setup does not download them. CPU support/performance is model-specific.
+[character voices](character-voices.md). Neither route needs a GPU or a
+downloaded generation model; the runtime has no local generator.
 
 For an authorized key transfer, copy only the selected provider key files over
 the existing encrypted SSH/SCP connection into the native runtime's private

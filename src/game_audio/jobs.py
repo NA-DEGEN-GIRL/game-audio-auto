@@ -15,7 +15,6 @@ from .dialogue_finishing import finish_dialogue
 from .elevenlabs import ElevenLabs, UnknownSubmission
 from .gemini import Gemini
 from .gemini import recover_saved as recover_gemini
-from .local import generate_local
 from .models import EditRequest, FinishDialogueRequest, GenerateRequest, ImportRequest, Playback, Review
 from .remote_retries import retryable
 from .storage import digest, job_path, new_revision, now, read_json, resolve, write_json
@@ -102,8 +101,6 @@ def prepare_job(root: Path, operation: str, request, *, fixed_id=None, fixed_rev
     elif request.reference_audio:
         record["source"] = snapshot(root, request.reference_audio, revision)
         spec["reference_audio"] = record["source"]["snapshot"]
-    if selection and selection["provider"] not in ("elevenlabs", "gemini"):
-        record["backend"] = settings.local_backends[selection["provider"]].model_dump()
     write_json(revision / "request.json", spec)
     write_json(job_path(root, record["id"]), record)
     return record
@@ -157,8 +154,7 @@ def saved_raw(take: Path, receipt_name: str):
 
 def generate_take(root, request, selection, take, settings, pending_takes):
     provider = selection["provider"]
-    cached = recover_gemini(take) if provider == "gemini" else saved_raw(
-        take, "remote.json" if provider == "elevenlabs" else "local.json")
+    cached = recover_gemini(take) if provider == "gemini" else saved_raw(take, "remote.json")
     if cached:
         return cached
     # Freeze provider/model while checking current routing preferences and prerequisites.
@@ -178,8 +174,6 @@ def generate_take(root, request, selection, take, settings, pending_takes):
                 return client.generate(request, selection, take)
             finally:
                 client.close()
-    if provider != "elevenlabs":
-        return generate_local(root, request, selection, take, settings)
     lock = root / ".assets/.locks/elevenlabs.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(lock, timeout=3600):
@@ -239,6 +233,9 @@ def _execute(root, record, path):
         complete_job(root, record, path, manifest)
         return
     operation = record["operation"]
+    if operation == "generate" and record["selection"]["provider"] not in ("elevenlabs", "gemini"):
+        raise ValueError("This unfinished job used a local model that this runtime no longer runs; "
+                         "import any audio it already saved")
     request_type = {"generate": GenerateRequest, "edit": EditRequest, "import": ImportRequest,
                     "finish-dialogue": FinishDialogueRequest}[operation]
     request = request_type.model_validate(record["request"])
@@ -253,10 +250,6 @@ def _execute(root, record, path):
             raise ValueError("Parent manifest changed")
         parent = read_json(parent_path)
     selection = record["selection"]
-    if record.get("backend") and (settings.local_backends.get(selection["provider"]) is None or
-        settings.local_backends[selection["provider"]].model_dump() != record["backend"]
-    ):
-        raise ValueError("Local backend configuration changed; restore the saved backend to resume")
     count = request.variants if operation == "generate" else 1
     takes = []
     for index in range(count):
@@ -305,8 +298,7 @@ def _execute(root, record, path):
         record.update(completed_takes=index + 1, updated_at=now())
         write_json(path, record)
     if operation == "generate":
-        generator = {"provider": selection["provider"], "model": selection["model"],
-                     "transport": "api" if selection["provider"] in ("elevenlabs", "gemini") else "local"}
+        generator = {"provider": selection["provider"], "model": selection["model"], "transport": "api"}
     elif operation == "import":
         generator = {"provider": request.provider, "model": request.model, "transport": request.transport}
     else:

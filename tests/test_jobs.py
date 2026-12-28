@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from game_audio.benchmark import adopt, create_plan
-from game_audio.config import load_settings
 from game_audio.jobs import get_job, record_review, run_job, saved_raw, submit, verify_manifest
 from game_audio.models import EditRequest, GenerateRequest, ImportRequest, Review
 from game_audio.storage import digest, job_path, read_json, write_json
@@ -34,6 +32,15 @@ def test_plugin_import_and_edit_preserve_source_parent_and_reviews(tmp_path, fix
     assert digest(fixture_audio) == original["source"]["sha256"]
     assert read_json(child / edited["takes"][0]["review_file"])["listening"] == "unreviewed"
     assert run_job(tmp_path, child_job["id"])["status"] == "completed"
+
+
+def test_hub_sound_import_keeps_its_route_and_nonce(tmp_path, fixture_audio):
+    result = submit(tmp_path, "import", ImportRequest(
+        name="slash", source=str(fixture_audio), kind="sfx", provider="openai_sound", model="openai-sound",
+        transport="hub", request_id="nonce-1", prompt="A fast blade whoosh"))
+    manifest = verify_manifest(Path(result["revision"]))
+    assert manifest["generator"] == {"provider": "openai_sound", "model": "openai-sound", "transport": "hub"}
+    assert manifest["takes"][0]["provenance"]["request_id"] == "nonce-1"
 
 
 def test_review_requires_observed_ranges_and_rejects_wrong_revision(tmp_path, fixture_audio):
@@ -77,22 +84,17 @@ def test_downloaded_provider_output_recovers_without_key_or_second_post(tmp_path
     assert verify_manifest(revision)["takes"][0]["provenance"]["sha256"] == digest(raw)
 
 
-def test_bgm_adoption_requires_review_and_keeps_model(tmp_path, fixture_audio):
-    comparison = create_plan(tmp_path / "benchmark", variants=1)
-    assert len(comparison["cases"]) == 9 and comparison["paid_jobs_submitted"] == 0
-    job = submit(tmp_path, "import", ImportRequest(name="bgm", source=str(fixture_audio), kind="music",
-                   provider="stable_audio", model="small-music", playback={"intent": "loop"}))
-    revision = Path(job["revision"])
-    with pytest.raises(ValueError, match="passing listening"):
-        adopt(tmp_path, "exploration", revision, 1, "Synthetic validation of the decision workflow")
-    take = verify_manifest(revision)["takes"][0]
-    review = Review(audio_sha256=take["sha256"], listening="pass", repetition="pass",
-                    method="Synthetic test of evidence storage; not real sound quality approval",
-                    listened_ranges_seconds=[(0, 1)], evidence=["Synthetic maintenance fixture"])
-    record_review(revision, 1, review)
-    decision = adopt(tmp_path, "exploration", revision, 1, "Synthetic fixture; no provider quality comparison")
-    assert decision["model"] == "small-music"
-    assert load_settings(tmp_path).music_defaults["exploration"].model == "small-music"
+def test_unfinished_job_of_a_removed_local_model_stops_with_advice(tmp_path):
+    revision = tmp_path / ".assets/audio/old/r1"
+    request = {**GenerateRequest(name="old", kind="sfx", prompt="A door", duration_seconds=1).model_dump(),
+               "provider": "stable_audio", "speaker": "Sohee", "steps": None}
+    job_id = "j" + "b" * 24
+    write_json(revision / "request.json", request)
+    write_json(job_path(tmp_path, job_id), {"id": job_id, "status": "failed", "revision": str(revision),
+               "request": request, "operation": "generate", "completed_takes": 0,
+               "selection": {"provider": "stable_audio", "model": "small-sfx"}})
+    result = run_job(tmp_path, job_id)
+    assert result["status"] == "failed" and "no longer runs" in result["error"]["message"]
 
 
 def test_async_worker_finishes_and_can_be_queried(tmp_path, fixture_audio):
@@ -115,4 +117,4 @@ def test_skill_wrapper_resolves_runtime_from_another_working_directory(tmp_path)
     environment["PYTHONUTF8"] = "1"
     result = subprocess.run([sys.executable, str(wrapper), "--help"], cwd=tmp_path, env=environment,
                             capture_output=True, text=True, encoding="utf-8", check=False)
-    assert result.returncode == 0 and "benchmark-plan" in result.stdout
+    assert result.returncode == 0 and "finish-dialogue" in result.stdout

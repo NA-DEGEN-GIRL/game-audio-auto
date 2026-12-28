@@ -6,7 +6,7 @@
 
 ## 래퍼가 라우팅하는 이유
 
-`scripts/audioctl.py`는 기본적으로 같은 머신의 연결된 런타임 체크아웃을 실행한다. 자신보다 네 단계 위의 체크아웃을 찾아 `<root>/.venv/bin/python -m game_audio.cli --root <root>`를 실행한다(Windows에서는 `.venv/Scripts/python.exe`). 설치된 환경, 즉 Python 환경과 FFmpeg, 격리된 로컬 모델 환경(ACE-Step·Stable Audio·Qwen), 개인 키와 HF 토큰, GPU 잠금은 모두 그 체크아웃과 그 설정에 남는다. 스킬 폴더만 다른 프로젝트로 복사하면 지침은 따라오지만 그 환경은 따라오지 않는다. 네이티브 Linux 런타임은 래퍼가 그대로 지원하며(`<root>/.venv/bin/python`), 복사가 아니라 자체 `uv sync`와 FFmpeg·백엔드 설치가 필요하다.
+`scripts/audioctl.py`는 기본적으로 같은 머신의 연결된 런타임 체크아웃을 실행한다. 자신보다 네 단계 위의 체크아웃을 찾아 `<root>/.venv/bin/python -m game_audio.cli --root <root>`를 실행한다(Windows에서는 `.venv/Scripts/python.exe`). 설치된 환경, 즉 Python 환경과 FFmpeg, 개인 키는 모두 그 체크아웃과 그 설정에 남는다. 스킬 폴더만 다른 프로젝트로 복사하면 지침은 따라오지만 그 환경은 따라오지 않는다. 네이티브 Linux 런타임은 래퍼가 그대로 지원하며(`<root>/.venv/bin/python`), 복사가 아니라 자체 `uv sync`와 FFmpeg 설치가 필요하다.
 
 Windows 머신에 이미 동작하는 체크아웃이 있다면, 등록된 브리지로 같은 명령을 그쪽에서 실행할 수 있다.
 
@@ -35,7 +35,7 @@ Windows 경로를 선택했을 때의 설정 오류는 파일과 수정 방법�
 - 이 스킬을 활성화했지만 비공개(모드 600)·같은 사용자 소유·비심볼릭 파일이 아닌 디스크립터
 - 없거나, 상대 경로이거나, 디스크립터 폴더 밖이거나, 심볼릭 링크이거나, 비공개·같은 사용자 소유가 아닌 클라이언트
 
-디스크립터가 정상적으로 파싱되지만 이 스킬을 나열하지 않으면 오류가 아니다. 래퍼는 로컬 런타임을 실행한다. 하나의 디스크립터가 여러 스킬을 담당하는 방식이기 때문이다. 설치 프로그램이 원격의 네이티브 `~/.codex/skills/game-audio` 설치를 보존할 때도 같은 방식으로 이 스킬이 목록에서 빠진다. 디스크립터가 아예 없을 때도 로컬 동작을 그대로 유지한다. Linux에서는 `<root>/.venv/bin/python -m game_audio.cli --root <root>`이며, 자체 `uv sync`와 FFmpeg·백엔드 설치가 필요하다. 클라이언트 자체가 실패하면 그 메시지와 종료 코드를 그대로 돌려준다.
+디스크립터가 정상적으로 파싱되지만 이 스킬을 나열하지 않으면 오류가 아니다. 래퍼는 로컬 런타임을 실행한다. 하나의 디스크립터가 여러 스킬을 담당하는 방식이기 때문이다. 설치 프로그램이 원격의 네이티브 `~/.codex/skills/game-audio` 설치를 보존할 때도 같은 방식으로 이 스킬이 목록에서 빠진다. 디스크립터가 아예 없을 때도 로컬 동작을 그대로 유지한다. Linux에서는 `<root>/.venv/bin/python -m game_audio.cli --root <root>`이며, 자체 `uv sync`와 FFmpeg 설치가 필요하다. 클라이언트 자체가 실패하면 그 메시지와 종료 코드를 그대로 돌려준다.
 
 ## 브리지 클라이언트 프로토콜
 
@@ -111,13 +111,12 @@ python3 "$CLIENT" fetch game-audio runtime:/.assets/audio/door/<revision>/manife
 
 ## Windows 호스트에 남는 것
 
-- 런타임 체크아웃, 그 Python 환경, FFmpeg, 격리된 로컬 모델 환경과 가중치
-- provider 자격 증명(ElevenLabs 키, Hugging Face 토큰)은 이 호스트에 남고 업로드되지 않는다. 전송 디스크립터는 의도된 예외로, 설치 프로그램이 원격 계정에 만들므로 그곳에서 모드 600을 유지하고 요청·로그·대화로 복사하지 않는다
-- GPU와 그 잠금: 로컬 추론은 3D 런타임과 같은 잠금 파일을 공유할 수 있으므로 브리지가 병렬 루트를 만들면 안 된다
+- 런타임 체크아웃, 그 Python 환경, FFmpeg
+- provider 자격 증명(ElevenLabs 키, Gemini 키)은 이 호스트에 남고 업로드되지 않는다. 전송 디스크립터는 의도된 예외로, 설치 프로그램이 원격 계정에 만들므로 그곳에서 모드 600을 유지하고 요청·로그·대화로 복사하지 않는다
 
 ## 이 경로가 바꾸지 않는 것
 
-- provider 규칙: 키가 있으면 ElevenLabs가 기본이고, `only_local`은 모든 원격 생성을 막는다. Music v2.5 기본과 크레딧 한도, `max_credits` 차단 규칙도 그대로다.
+- provider 규칙: 지정이 없으면 효과음·환경음·연주곡은 `hub-soundgen`, 가사가 있는 노래는 ElevenLabs, 음성은 Gemini이고, `only_local`은 모든 생성을 막는다. ElevenLabs 크레딧 한도와 `max_credits` 차단 규칙도 그대로다. Hub가 만든 WAV는 이 PC에 있을 때만 여기서 `import`한다.
 - 작업·복구 규칙: 중복 제출이나 자동 유료 재시도는 없고, 불확실한 결과는 정합성 확인으로 처리한다.
 - 증거 규칙: 수치 분석, 청취, 반복 재생, 게임 통합은 각각 별개다. `review` 사이드카는 전달된 파일 해시에 묶인다.
 
@@ -129,7 +128,7 @@ python3 "$CLIENT" fetch game-audio runtime:/.assets/audio/door/<revision>/manife
 - WAV 입력을 업로드해 런타임 `import`로 처리하고, 결과 WAV와 `manifest.json`을 SHA-256 검증과 함께 가져왔다
 - 생성, 결제 API, 로컬 모델 추론은 실행하지 않았고 청취 검토도 하지 않았다
 
-생성 품질, 청취 증거, 로컬 백엔드 추론은 이 전송으로 아직 검증되지 않았다.
+생성 품질과 청취 증거는 이 전송으로 아직 검증되지 않았다.
 
 ## 유지보수 계약
 

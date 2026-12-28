@@ -1,6 +1,6 @@
-# Character dialogue with Gemini
+# Voices with Gemini
 
-Default for acted characters/NPCs, policy updated **2026-10-02**. Use Gemini 3.8 Flash TTS for expressive character dialogue and barks, or when explicitly requested. Set `dialogue_role: "character"` for auto routing. Preserve an accepted character’s provider/model/voice explicitly; general narration remains Eleven v3. Respect `only_local`. A missing Gemini key blocks this route for setup instead of silently switching providers. Flash-Lite is an explicit lower-cost alternative; do not silently switch an established voice's synthesis model. Gemini dialogue defaults to density finishing (밀도 강화), with the native performance retained separately.
+Default for all speech, characters and narration alike, policy updated **2026-12-28**. Use Gemini 3.8 Flash TTS unless the user names another provider. Preserve an accepted character’s provider/model/voice explicitly. Respect `only_local`. A missing Gemini key blocks this route for setup instead of silently switching providers. Flash-Lite is an explicit lower-cost alternative; do not silently switch an established voice's synthesis model. Gemini dialogue defaults to density finishing (밀도 강화), with the native performance retained separately.
 
 ## Setup
 
@@ -8,7 +8,7 @@ Default for acted characters/NPCs, policy updated **2026-10-02**. Use Gemini 3.8
 2. On the execution host, save the key alone in `.secrets/gemini_api_key` under the shared runtime root. Alternatively use `GEMINI_API_KEY` / `GOOGLE_API_KEY`, or point `GEMINI_API_KEY_FILE` to an existing private file. This runtime checks `GEMINI_API_KEY`, then `GOOGLE_API_KEY`, then the file (the Google SDK's precedence differs). Do not put the key in requests, source, chat, or the browser. `doctor` reports presence, not successful authentication.
 3. Use `gemini-voices` for a read-only access check. A successful list is not proof of generation quota; inspect actual rejection before changing account settings or retrying.
 
-Core REST support uses the existing runtime dependencies; no GPU, local model download, ElevenLabs subscription, or additional Google SDK is needed. A Gemini consumer subscription is not this API's credential.
+Core REST support uses the existing runtime dependencies; no GPU, ElevenLabs subscription, or additional Google SDK is needed. A Gemini consumer subscription is not this API's credential.
 
 These commands require the updated runtime on the selected execution host. Synchronizing only the skill text to another host does not upgrade its Python runtime; see [execution setup](execution-setup.md).
 

@@ -5,9 +5,8 @@
 ## 필요한 항목부터 확인
 
 사용자가 새 컴퓨터에 설치·설정을 요청하면 OS, 기존 런타임, Python,
-필요한 도구를 먼저 조사한다. 모델 설치를 선택한 경우에만 GPU·저장 공간까지
-확인한다. 기존 설치와 사용 가능한 인증을 재사용하고, 아직 결정되지 않은
-설치 위치·선택 모델·인증만 사용자에게 묻는다. 이미 승인된 설치 범위의
+필요한 도구를 먼저 조사한다. 기존 설치와 사용 가능한 인증을 재사용하고, 아직 결정되지 않은
+설치 위치·인증만 사용자에게 묻는다. 이미 승인된 설치 범위의
 일반적인 준비 명령을 매번 다시 확인하지 않는다.
 
 API 키는 채팅으로 받지 않는다. 사용자가 지정한 비공개 키 파일이나 환경변수를
@@ -46,14 +45,15 @@ Linux에서는 사용 가능한 python3로 래퍼를 실행해도 된다.
 수정 원본으로 삼지 않는다.
 
 오디오 가져오기·편집·분석에는 FFmpeg와 기본 Python 의존성을 준비한다.
-ElevenLabs는 인증된 도구 또는 .secrets/elevenlabs_api_key /
+효과음·환경음·배경음악은 `hub-soundgen` 스킬로 만든다. 그 스킬의 문서대로 스킬을
+설치하고 Account Hub MCP를 연결한다. 이 경로에는 런타임 키가 필요 없으며,
+Hub를 실행한 컴퓨터에서 WAV를 가져온다.
+ElevenLabs(가사가 있는 노래의 기본, 또는 선택했을 때)는 인증된 도구 또는 .secrets/elevenlabs_api_key /
 ELEVENLABS_API_KEY를 이용하고 doctor --online으로 읽기 전용 확인을 한다.
 Windows의 경로 설정이나 .venv를 Linux로 그대로 복사하지 않는다.
-연기가 필요한 캐릭터·NPC의 기본 제공자이거나 명시적으로 선택한 Gemini는 .secrets/gemini_api_key와 gemini-voices로
+음성의 기본 제공자인 Gemini는 .secrets/gemini_api_key와 gemini-voices로
 별도 인증을 확인한다. [캐릭터 음성 안내](character-voices.md)를 참고한다.
-두 API 경로는 GPU나 로컬 생성 모델 없이 동작한다.
-ACE-Step·Stable Audio·Qwen은 선택한 경우 local-models.md를 따라 별도 설치한다.
-기본 설치는 모델 가중치를 내려받지 않는다. CPU 지원과 속도는 모델마다 다르다.
+두 API 경로는 GPU나 내려받은 생성 모델이 필요 없다. 런타임에 로컬 생성 모델은 없다.
 
 승인된 키 전송은 기존 암호화 SSH/SCP 연결로 필요한 제공자의 키 파일만
 네이티브 런타임의 .secrets에 복사한다. 키 값을 명령 인자·터미널 출력·
@@ -75,8 +75,8 @@ ACE-Step·Stable Audio·Qwen은 선택한 경우 local-models.md를 따라 별�
   doctor와 작업별 plan을 보고 에이전트가 실행할 호스트를 고른다.
 
 작업에 필요한 기능, 원본 에셋 위치, 파일 전송 비용을 기준으로 선택한다.
-서버의 파일 편집은 Linux에서, Windows에만 설치된 GPU 모델은 Windows에서
-수행하는 식이다. Linux에서 부족하면 제출하기 전에 Windows 경로를 준비한다.
+서버의 파일 편집은 Linux에서, Windows에만 있는 원본과 키가 필요한 작업은
+Windows에서 수행하는 식이다. Linux에서 부족하면 제출하기 전에 Windows 경로를 준비한다.
 실패했거나 제출 결과가 불확실한 작업을 다른 호스트에서 자동 재실행하지 않는다.
 
 선택한 후에는 제출·job·resume·inspect·후속 편집에 같은 --execution 값을

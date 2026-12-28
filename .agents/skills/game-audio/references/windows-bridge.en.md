@@ -6,7 +6,7 @@ Read this before running this skill's wrapper from a non-Windows host, or before
 
 ## Why the wrapper routes
 
-`scripts/audioctl.py` normally runs the linked runtime checkout on the same machine: it resolves the checkout four parents above itself and runs `<root>/.venv/bin/python -m game_audio.cli --root <root>` (`.venv/Scripts/python.exe` on Windows). The installed environment — Python environment, FFmpeg, the isolated local model environments (ACE-Step, Stable Audio, Qwen), private keys and HF tokens, and the GPU lock — stays in that checkout and its settings. Copying the skill folder into another project carries the instructions but not that environment. A native Linux runtime is fully supported by the wrapper (`<root>/.venv/bin/python`); it needs its own `uv sync` plus FFmpeg and backend setup rather than a copy of this skill.
+`scripts/audioctl.py` normally runs the linked runtime checkout on the same machine: it resolves the checkout four parents above itself and runs `<root>/.venv/bin/python -m game_audio.cli --root <root>` (`.venv/Scripts/python.exe` on Windows). The installed environment — Python environment, FFmpeg and private keys — stays in that checkout and its settings. Copying the skill folder into another project carries the instructions but not that environment. A native Linux runtime is fully supported by the wrapper (`<root>/.venv/bin/python`); it needs its own `uv sync` plus FFmpeg rather than a copy of this skill.
 
 When a Windows machine already holds a working checkout, a registered bridge lets the same commands run there instead.
 
@@ -35,7 +35,7 @@ When the Windows route is selected, configuration errors stop the run with a mes
 - a descriptor that enables this skill but is not a private (mode 600), same-user, non-symlink file,
 - a client that is missing, relative, outside the descriptor directory, a symlink, or not a private same-user file.
 
-A descriptor that parses correctly but does not list this skill is not an error: the wrapper runs the local runtime, which is how one descriptor serves several skills. When no descriptor is found at all the wrapper keeps its native local behavior, which on Linux is `<root>/.venv/bin/python -m game_audio.cli --root <root>` and needs its own `uv sync` plus FFmpeg and backend setup. A client that fails returns its own message and exit code unchanged.
+A descriptor that parses correctly but does not list this skill is not an error: the wrapper runs the local runtime, which is how one descriptor serves several skills. When no descriptor is found at all the wrapper keeps its native local behavior, which on Linux is `<root>/.venv/bin/python -m game_audio.cli --root <root>` and needs its own `uv sync` plus FFmpeg. A client that fails returns its own message and exit code unchanged.
 
 ## Bridge client protocol
 
@@ -111,13 +111,12 @@ Do not re-encode or edit a fetched WAV and then claim the original review. Liste
 
 ## What stays on the Windows host
 
-- The runtime checkout, its Python environment, FFmpeg, and the isolated local model environments with their weights.
-- Provider credentials — the ElevenLabs key and any Hugging Face token — stay on this host and are never uploaded. The transport descriptor is the deliberate exception: the installer creates it on the remote account, so keep it mode 600 there and never copy it into requests, logs or chat.
-- The GPU and its lock: local inference can share the 3D runtime's lock file, so the bridge must not create parallel roots.
+- The runtime checkout, its Python environment and FFmpeg.
+- Provider credentials — the ElevenLabs and Gemini keys — stay on this host and are never uploaded. The transport descriptor is the deliberate exception: the installer creates it on the remote account, so keep it mode 600 there and never copy it into requests, logs or chat.
 
 ## Invariants this route does not change
 
-- Provider rules: ElevenLabs remains the default with an available key, `only_local` blocks all remote generation, and Music v2.5 defaults plus the `max_credits` blocker are unchanged.
+- Provider rules: with no provider named, effects, ambience and instrumental music go to `hub-soundgen`, songs with lyrics to ElevenLabs and speech to Gemini; `only_local` blocks all generation, and the ElevenLabs credit limits plus the `max_credits` blocker are unchanged. `import` a Hub WAV here only when it is on this PC.
 - Job and recovery rules: no duplicate or automatic paid retry, and unknown outcomes are reconciled.
 - Evidence rules: numerical analysis, listening, repetition and game integration stay separate, and `review` sidecars stay bound to the delivered file hash.
 
@@ -129,7 +128,7 @@ The actual Windows worker + SSH loopback transport was exercised end to end on 2
 - a WAV input was uploaded, imported through the runtime, and the resulting WAV plus `manifest.json` were fetched back with SHA-256 verification;
 - no generation, paid API or local model inference ran, and no listening review was performed.
 
-Generation quality, listening evidence and local backend inference remain untested through this transport.
+Generation quality and listening evidence remain untested through this transport.
 
 ## Maintainer contract
 

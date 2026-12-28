@@ -37,6 +37,24 @@ def test_receipt_is_saved_before_post_and_download_reused(tmp_path, monkeypatch)
         client.close()
 
 
+def test_sfx_v3_and_loop_reach_the_official_api(tmp_path, monkeypatch):
+    rain = GenerateRequest(name="rain", kind="ambience", provider="elevenlabs", prompt="Soft rain on a tent",
+                           duration_seconds=8, playback={"intent": "loop"})
+
+    def handler(req):
+        assert req.url.path == "/v1/sound-generation" and req.url.params["output_format"] == "mp3_44100_192"
+        assert json.loads(req.content) == {"text": rain.prompt, "model_id": "eleven_text_to_sound_v3",
+                                           "duration_seconds": 8, "loop": True, "prompt_influence": 0.3}
+        return httpx.Response(200, content=b"rain", headers={"character-cost": "320"})
+
+    client = make_client(tmp_path, monkeypatch, handler)
+    try:
+        _, receipt = client.generate(rain, plan(tmp_path, rain, Settings()), tmp_path, "mp3_44100_192")
+        assert receipt["model"] == "eleven_text_to_sound_v3" and receipt["character-cost"] == "320"
+    finally:
+        client.close()
+
+
 @pytest.mark.parametrize("failure", ["timeout", "empty", "rejected"])
 def test_uncertain_or_rejected_attempt_is_never_reposted(tmp_path, monkeypatch, failure):
     calls = []
@@ -117,6 +135,25 @@ def test_music_model_reaches_official_api_and_saved_provenance(tmp_path, monkeyp
         client.close()
 
 
+def test_song_sends_its_lyrics_and_allows_vocals(tmp_path, monkeypatch):
+    lyrics = "[Verse]\n등불 아래 모여 앉아\n[Chorus]\n잔을 들어라, 밤은 길다"
+    song = GenerateRequest(name="tavern", kind="music", instrumental=False, duration_seconds=40,
+                           prompt="Warm tavern folk song, male lead, sung in Korean.\n" + lyrics)
+    bodies = []
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        return httpx.Response(200, content=b"mock-song", headers={"song-id": "song-1"})
+
+    client = make_client(tmp_path, monkeypatch, handler)
+    try:
+        client.generate(song, plan(tmp_path, song, Settings()), tmp_path, "mp3_44100_128")
+        assert bodies == [{"prompt": song.prompt, "model_id": "music_v2_5", "music_length_ms": 40000,
+                           "force_instrumental": False}]
+    finally:
+        client.close()
+
+
 def test_music_v25_rejection_never_downgrades_or_reposts(tmp_path, monkeypatch):
     calls = []
 
@@ -142,7 +179,7 @@ def test_music_v25_rejection_never_downgrades_or_reposts(tmp_path, monkeypatch):
 def test_dialogue_v3_default_and_explicit_models_reach_api(tmp_path, monkeypatch, model):
     calls = []
     expected = model or "eleven_v3"
-    dialogue = GenerateRequest(name="boss-dialogue", kind="dialogue", model=model,
+    dialogue = GenerateRequest(name="boss-dialogue", kind="dialogue", provider="elevenlabs", model=model,
                                voice_id="observed-voice", prompt="[angry] 물러서라.", language="ko")
 
     def handler(req):
@@ -174,7 +211,8 @@ def test_v4_rejection_keeps_selected_model_and_does_not_retry(tmp_path, monkeypa
         return httpx.Response(422, json={"detail": "model unavailable"})
 
     client = make_client(tmp_path, monkeypatch, handler)
-    dialogue = GenerateRequest(name="test", kind="dialogue", model="eleven_v4", voice_id="observed", prompt="안녕")
+    dialogue = GenerateRequest(name="test", kind="dialogue", provider="elevenlabs", model="eleven_v4",
+                               voice_id="observed", prompt="안녕")
     try:
         selected = plan(tmp_path, dialogue, Settings())
         with pytest.raises(ValueError, match="HTTP 422"):

@@ -4,7 +4,6 @@ import sys
 from pathlib import Path
 
 from .audio import audition, measure
-from .benchmark import adopt, create_plan
 from .config import capabilities, load_settings, plan, save_settings
 from .elevenlabs import ElevenLabs
 from .gemini import MODELS as GEMINI_MODELS
@@ -69,15 +68,6 @@ def parser():
     review.add_argument("revision", type=Path)
     review.add_argument("--take", type=int, required=True)
     review.add_argument("--spec", type=Path, required=True)
-    benchmark = sub.add_parser("benchmark-plan", help="Write BGM comparison requests; generates no audio")
-    benchmark.add_argument("--output", type=Path, required=True)
-    benchmark.add_argument("--duration", type=float, default=30)
-    benchmark.add_argument("--variants", type=int, default=2)
-    adoption = sub.add_parser("adopt-music", help="Save a reviewed provider choice for a gameplay purpose")
-    adoption.add_argument("revision", type=Path)
-    adoption.add_argument("--take", type=int, required=True)
-    adoption.add_argument("--purpose", required=True)
-    adoption.add_argument("--evidence", required=True)
     return cli
 
 
@@ -100,8 +90,6 @@ def execute(args):
         return capabilities(root, settings)
     if command == "key-status":
         settings.key_prompt = args.value
-        if args.value == "declined":
-            settings.mode = "only_local"
         save_settings(root, settings)
         return capabilities(root, settings)
     if command in ("plan", "generate", "edit", "import", "finish-dialogue"):
@@ -164,10 +152,6 @@ def execute(args):
     if command == "review":
         review = Review.model_validate(read_json(resolve(root, str(args.spec))))
         return record_review(resolve(root, str(args.revision)), args.take, review)
-    if command == "benchmark-plan":
-        return create_plan(resolve(root, str(args.output)), args.duration, args.variants)
-    if command == "adopt-music":
-        return adopt(root, args.purpose, resolve(root, str(args.revision)), args.take, args.evidence)
     raise ValueError("Unknown command")
 
 

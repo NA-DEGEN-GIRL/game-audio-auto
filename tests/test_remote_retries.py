@@ -240,7 +240,8 @@ def test_response_receipt_crash_after_retry_recovers_without_new_post(tmp_path, 
 
 def test_plan_includes_retry_allowance_in_credit_budget(tmp_path, monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-secret")
-    request = GenerateRequest(name="hit", kind="sfx", prompt="impact", duration_seconds=1, max_credits=80)
+    request = GenerateRequest(name="hit", kind="sfx", provider="elevenlabs", prompt="impact",
+                              duration_seconds=1, max_credits=80)
     bounded = plan(tmp_path, request, Settings())
     assert bounded["estimated_credits"] == 40 and bounded["estimated_max_credits"] == 120
     assert not bounded["ready"] and bounded["max_remote_calls"] == 3

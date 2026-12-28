@@ -19,7 +19,7 @@ class ElevenLabs:
     def __init__(self, root: Path, settings: Settings, transport=None):
         key, _ = credential(root, settings)
         if not key:
-            raise ValueError("ElevenLabs API key is missing; use only-local mode")
+            raise ValueError("ElevenLabs API key is missing; set ELEVENLABS_API_KEY or the configured key file")
         self.settings = settings
         self.client = httpx.Client(base_url=API, headers={"xi-api-key": key},
                                    timeout=httpx.Timeout(600, connect=20), transport=transport,

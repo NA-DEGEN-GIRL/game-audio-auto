@@ -75,10 +75,8 @@ def test_gemini_explicit_only_local_policy_budget_and_existing_default(tmp_path,
     selected = plan(tmp_path, dialogue(), Settings())
     assert selected["provider"] == "gemini" and selected["model"] == "gemini-3.8-flash-tts"
     assert selected["ready"] and selected["remote_calls"] == 1 and selected["transport"] == "api"
-    assert selected["effective_mode"] == "auto"  # Missing ElevenLabs key must not block explicit Gemini.
-    assert plan(tmp_path, dialogue(provider="auto", instruction=""), Settings())["provider"] == "qwen"
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-eleven-key")
-    assert plan(tmp_path, dialogue(provider="auto", instruction=""), Settings())["provider"] == "elevenlabs"
+    assert plan(tmp_path, dialogue(provider="auto", instruction=""), Settings())["provider"] == "gemini"
     assert plan(tmp_path, dialogue(model="gemini-3.8-flash-lite-tts"), Settings())["ready"]
     with pytest.raises(ValueError, match="Only-local"):
         plan(tmp_path, dialogue(), Settings(mode="only_local"))
@@ -128,11 +126,11 @@ def test_character_default_preserves_explicit_provider_and_local_policy(tmp_path
     selected = plan(tmp_path, request, Settings())
     assert selected["provider"] == "elevenlabs" and selected["model"] == "eleven_v4"
     assert selected["dialogue_processing"] == "none"
-    local = plan(tmp_path, dialogue(dialogue_role="character", provider="auto"), Settings(mode="only_local"))
-    assert local["provider"] == "qwen" and local["transport"] == "local"
-    for role in ("unspecified", "narration"):
-        selected = plan(tmp_path, dialogue(provider="auto", dialogue_role=role, instruction=""), Settings())
-        assert selected["provider"] == "elevenlabs" and selected["model"] == "eleven_v3"
+    with pytest.raises(ValueError, match="Only-local"):
+        plan(tmp_path, dialogue(dialogue_role="character", provider="auto"), Settings(mode="only_local"))
+    for role in ("unspecified", "narration", "character"):
+        selected = plan(tmp_path, dialogue(provider="auto", dialogue_role=role), Settings())
+        assert selected["provider"] == "gemini" and selected["model"] == "gemini-3.8-flash-tts"
     with pytest.raises(ValueError, match="Set provider explicitly"):
         plan(tmp_path, dialogue(provider="auto", dialogue_role="character", model="eleven_v3"), Settings())
     with pytest.raises(ValueError, match="Dialogue role"):

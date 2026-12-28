@@ -14,7 +14,7 @@ Describe the audible cause: action, material, force, motion, perspective, acoust
 
 For variation sets, independent performances/texture variation usually matter more than large pitch shifts of one take. Use enough variations for the requested cadence and scope. Choose plausible gain/pitch ranges after listening; do not randomize character identity, musical tuning or critical telegraph timing. In-engine anti-repeat, cooldown and concurrency remain metadata until implemented and tested.
 
-A looping environment can use a continuous bed with sparse one-shots on separate timers. Do not bake a conspicuous birdcall or metal clang every few seconds into a short loop unless that repetition is intentional. For long ambience, generate suitable segments and author the continuity locally; do not pretend a 30-second endpoint accepts a longer request.
+A looping environment can use a continuous bed with sparse one-shots on separate timers. Do not bake a conspicuous birdcall or metal clang every few seconds into a short loop unless that repetition is intentional. For long ambience, generate suitable segments and author the continuity locally; do not pretend an endpoint accepts a longer request than its limit.
 
 Local layers can repair a missing transient, resonance or spatial tail without replacing the entire asset. Preserve every layer's source and the mix operation. Check the mix at game playback gain, not just isolated and loud. Do not use universal loudness targets for every effect; attack peak, perceived weight and interaction with other sounds matter.
 
@@ -22,13 +22,7 @@ Local layers can repair a missing transient, resonance or spatial tail without r
 
 Use the requested language and exact intended words. For Korean, check pronunciation of names, spacing-sensitive phrases, numbers, particles and natural sentence endings. Describe acting in the backend's supported controls; do not put explanatory prose into the spoken script accidentally.
 
-For new acted characters/NPCs, start with Gemini and its default density finish; preserve an accepted provider/voice. See [character voices](character-voices.md). When ElevenLabs is selected, choose a voice from an observed account listing or a user-supplied existing ID. Keep character voice ID, model and relevant settings in the brief. Within ElevenLabs, use v3 for new dialogue and preserve an accepted character's model. A realistic NPC or narration can justify proposing a v4 audition, but does not authorize an automatic model switch. Voice Design's documented v4 limitation is another reason to start designed characters with v3. See [provider prompting](providers.md#speech-models-v4). Do not assume every voice sounds equally convincing in every language, or that a longer acting direction improves character fit.
-
-For local Qwen:
-
-- `custom` uses a known speaker (Korean Sohee is a starting candidate) and optional acting instruction.
-- `design` creates a described voice. For a recurring character, preserve a selected reference rather than independently redesigning every line.
-- `clone` uses supplied/authorized reference audio and preferably its exact transcript with the Base model. Preserve/hash the reference. The core clone adapter does not accept acting instructions.
+For new voices, start with Gemini and its default density finish; preserve an accepted provider/voice. See [character voices](character-voices.md). When ElevenLabs is selected, choose a voice from an observed account listing or a user-supplied existing ID. Keep character voice ID, model and relevant settings in the brief. Within ElevenLabs, use v3 for new dialogue and preserve an accepted character's model. A realistic NPC or narration can justify proposing a v4 audition, but does not authorize an automatic model switch. See [provider prompting](providers.md#speech-models). Do not assume every voice sounds equally convincing in every language, or that a longer acting direction improves character fit.
 
 Check consonants, breaths, pace, emotion and character continuity through actual listening. ASR can flag missing/wrong words; it cannot establish natural acting. Do not compress speech into an arbitrary duration without checking intelligibility. For animation timing, align the selected audio afterwards or use a supported alignment tool when needed; no lip-sync or phoneme timing is created by the basic TTS adapter.
 

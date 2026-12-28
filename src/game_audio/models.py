@@ -3,7 +3,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Name = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$")]
-Provider = Literal["auto", "elevenlabs", "gemini", "stable_audio", "qwen", "ace_step"]
+Provider = Literal["auto", "elevenlabs", "gemini"]
+# Fields of the removed local models. Saved requests and settings may still contain them.
+RETIRED_REQUEST_DEFAULTS = {"speaker": "Sohee", "steps": None}
+RETIRED_SETTINGS = ("local_backends", "music_defaults", "gpu_lock", "huggingface_token_file")
 
 
 class StrictModel(BaseModel):
@@ -53,26 +56,34 @@ class GenerateRequest(StrictModel):
     voice_id: str | None = None
     language: str = "ko"
     instruction: str = ""
-    # Unspecified preserves legacy routing; character means dialogue requiring acting.
+    # Records the intended use. Auto routing sends every role to the same speech default.
     dialogue_role: Literal["unspecified", "character", "narration"] = "unspecified"
     reference_audio: str | None = None
     reference_text: str | None = None
     voice_mode: Literal["custom", "design", "clone"] = "custom"
-    speaker: str = "Sohee"
     # Auto keeps other providers untouched and finishes Gemini dialogue.
     dialogue_processing: Literal["auto", "none", "density"] = "auto"
-    # Music controls are sent only to backends that support them.
+    # ElevenLabs takes tempo and key in the prompt; planning rejects these two fields with that advice.
     bpm: int | None = Field(None, ge=30, le=300)
     key: str = ""
+    # False asks for sung vocals, which only ElevenLabs Music makes. Put the lyrics in the prompt.
     instrumental: bool = True
     # Evidence for this request's actual use; does not grant account-wide music eligibility.
     music_eligibility_evidence: str = ""
-    steps: int | None = Field(None, ge=1, le=200)
     prompt_influence: float = Field(0.3, ge=0, le=1)
     # Retries repeat failed transient HTTP requests, not successful creative takes.
     max_retries: int = Field(2, ge=0, le=5)
     # Optional smaller user budget; planning includes the allowed retries.
     max_credits: int | None = Field(None, ge=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_retired_defaults(cls, data):
+        # Lets saved jobs resume; a retired field with any other value is still rejected as unknown.
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items()
+                    if not (k in RETIRED_REQUEST_DEFAULTS and v == RETIRED_REQUEST_DEFAULTS[k])}
+        return data
 
     @model_validator(mode="after")
     def applicable_fields(self):
@@ -122,7 +133,8 @@ class ImportRequest(StrictModel):
     kind: Literal["sfx", "ambience", "dialogue", "music"]
     provider: str = "supplied"
     model: str = "unknown"
-    transport: Literal["supplied", "plugin", "sdk", "local"] = "supplied"
+    # hub: made by the hub-soundgen skill through Account Hub; request_id then holds its nonce.
+    transport: Literal["supplied", "plugin", "sdk", "local", "hub"] = "supplied"
     request_id: str | None = None
     prompt: str = ""
     notes: str = ""
@@ -144,18 +156,6 @@ class FinishDialogueRequest(StrictModel):
     notes: str = ""
 
 
-class LocalBackend(StrictModel):
-    python: str
-    project_root: str | None = None
-    device: str = "auto"
-
-
-class MusicChoice(StrictModel):
-    provider: Literal["elevenlabs", "stable_audio", "ace_step"]
-    model: str
-    evidence_record: str
-
-
 class Settings(StrictModel):
     mode: Literal["auto", "only_local"] = "auto"
     key_prompt: Literal["not_asked", "requested", "declined", "configured"] = "not_asked"
@@ -165,12 +165,12 @@ class Settings(StrictModel):
     # This is an eligibility record, not a license grant.
     elevenlabs_music_eligible: bool = False
     elevenlabs_music_evidence: str = ""
-    local_backends: dict[Literal["stable_audio", "qwen", "ace_step"], LocalBackend] = Field(
-        default_factory=dict)
-    music_defaults: dict[str, MusicChoice] = Field(default_factory=dict)
-    gpu_lock: str = ".runtime/locks/inference.lock"
     ffmpeg: str | None = None
-    huggingface_token_file: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_retired_settings(cls, data):
+        return {k: v for k, v in data.items() if k not in RETIRED_SETTINGS} if isinstance(data, dict) else data
 
 
 class Review(StrictModel):
