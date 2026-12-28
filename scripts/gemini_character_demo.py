@@ -120,6 +120,8 @@ def _same_generation_request(left, right):
     right.setdefault("dialogue_processing", "auto")
     left.setdefault("dialogue_role", "unspecified")
     right.setdefault("dialogue_role", "unspecified")
+    left.setdefault("max_retries", 2)
+    right.setdefault("max_retries", 2)
     return left == right
 
 

@@ -69,7 +69,9 @@ class GenerateRequest(StrictModel):
     music_eligibility_evidence: str = ""
     steps: int | None = Field(None, ge=1, le=200)
     prompt_influence: float = Field(0.3, ge=0, le=1)
-    # Optional smaller user budget; no automatic additional takes/retries.
+    # Retries repeat failed transient HTTP requests, not successful creative takes.
+    max_retries: int = Field(2, ge=0, le=5)
+    # Optional smaller user budget; planning includes the allowed retries.
     max_credits: int | None = Field(None, ge=1)
 
     @model_validator(mode="after")

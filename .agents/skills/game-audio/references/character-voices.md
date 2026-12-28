@@ -89,7 +89,7 @@ Sources: [Voices API](https://ai.google.dev/api/voices), [Voice Design lifetime]
 
 ## Receipts and useful tests
 
-Both voice creation and synthesis save a receipt before their single POST. Reuse completed files and saved responses. An uncertain submission must be reconciled; do not switch provider, rename the voice, or delete the receipt to force a retry. Read-only inspection is safe, but the same prompt alone cannot prove that a remote voice is the original result.
+Synthesis saves each attempt before POST and retries transient HTTP failures up to two times by default; see [retries and recovery](retries.md). An explicit HTTP 500 is eligible for retry, not automatically an uncertain result. Separate voice creation retains its single-creation boundary. Reuse completed files and saved responses. Reconcile lost responses before resubmitting; do not switch provider, rename a voice or delete receipts to bypass a limit. The same prompt alone cannot prove that a remote voice is the original result.
 
 For an initial audition, design one character and generate three deliveries of the same short sentence (neutral, hushed threat, anger), plus one laugh-led line. Compare identity stability, Korean pronunciation, direction leakage, the requested emotion, and clean starts/tails. Expand only based on the user's feedback. File checks and mock tests do not establish listening quality; keep listening unreviewed until actually heard. The helper `scripts/gemini_character_demo.py` prepares and resumes this bounded test without duplicate jobs.
 

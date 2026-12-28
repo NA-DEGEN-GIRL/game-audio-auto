@@ -1,7 +1,7 @@
-"""Explicit Gemini TTS with a durable single-submission boundary.
+"""Gemini TTS with durable, bounded retries for transient HTTP failures.
 
 The REST schema is the Interactions API, not generateContent or SDK convenience
-properties. Never retry a POST automatically, including after a timeout.
+properties. Lost responses are reconciled; an HTTP error is not a lost response.
 """
 
 import base64
@@ -16,6 +16,7 @@ import httpx
 from .config import gemini_credential
 from .elevenlabs import UnknownSubmission
 from .models import GenerateRequest, Settings
+from .remote_retries import begin_attempt, error_code, finish_attempt, retryable, transient
 from .storage import digest, now, read_json, write_json
 
 API = "https://generativelanguage.googleapis.com"
@@ -37,7 +38,7 @@ def voice_summary(value):
 class GeminiRejected(ValueError):
     def __init__(self, status_code):
         self.status_code = status_code
-        super().__init__(f"Gemini request rejected with HTTP {status_code}; no retry sent")
+        super().__init__(f"Gemini request failed with HTTP {status_code}")
 
 
 def speech_body(request: GenerateRequest, model: str):
@@ -111,7 +112,7 @@ def _bind_saved_response(take: Path, record: dict):
     except (OSError, ValueError):
         raise UnknownSubmission("Saved Gemini response is incomplete; reconcile without resubmitting") from None
     body = record.get("request")
-    if (record.get("endpoint") != "/v1beta/interactions" or record.get("remote_posts") != 1
+    if (record.get("endpoint") != "/v1beta/interactions" or not record.get("remote_posts", 0) >= 1
             or not isinstance(body, dict) or body.get("model") not in MODELS
             or record.get("model") != body["model"] or not isinstance(response, dict)
             or str(response.get("model", "")).removeprefix("models/") != body["model"]
@@ -157,8 +158,11 @@ def recover_saved(take: Path):
         return _decode_response(take, record)
     if record.get("state") in ("submitting", "unknown") and (take / "response.json").is_file():
         return _bind_saved_response(take, record)
+    if retryable(record) and not any((take / name).exists() for name in
+                                    ("response.json", "provider.wav", "provider.partial")):
+        return None  # The adapter retains this receipt and checks its cumulative retry budget.
     raise UnknownSubmission("A Gemini submission already exists; inspect remote.json and response.json. "
-                            "No automatic POST retry or provider fallback is allowed")
+                            "Reconcile an uncertain result before another POST; do not switch providers")
 
 
 class Gemini:
@@ -194,8 +198,8 @@ class Gemini:
                                                    for name in ("x-request-id", "request-id")
                                                    if name in response.headers}}
         if response.status_code >= 400 or response.status_code < 200 or response.status_code >= 300:
-            if method == "POST" and response.status_code >= 500:
-                raise UnknownSubmission("Gemini returned an uncertain HTTP result; no retry sent")
+            self.last_response_metadata.update(error_code=error_code(response),
+                                               retry_after=response.headers.get("retry-after"))
             raise GeminiRejected(response.status_code)
         try:
             result = response.json()
@@ -239,22 +243,31 @@ class Gemini:
                   "endpoint": "/v1beta/interactions", "model": selected["model"], "request": body,
                   "character_voice": selected.get("character_voice"), "seed_sent": False,
                   "seed_note": "Gemini 3.8 TTS has no supported seed control in this adapter",
-                  "remote_posts": 1}
-        write_json(receipt, record)
-        try:
-            response = self.request_json("POST", record["endpoint"], body)
-            response_path = take / "response.json"
-            write_json(response_path, response)
-            record.update(state="response_received", response_file=response_path.name,
-                          response_sha256=digest(response_path), **self.last_response_metadata)
-            write_json(receipt, record)
-        except GeminiRejected as error:
-            record.update(state="rejected", **self.last_response_metadata)
-            record["http_status"] = error.status_code
-            write_json(receipt, record)
-            raise
-        except (UnknownSubmission, OSError):
-            record.update(state="unknown", **self.last_response_metadata)
-            write_json(receipt, record)
-            raise UnknownSubmission("Gemini submission/response persistence is uncertain; no retry sent") from None
+                  "remote_posts": 0}
+        if receipt.exists():
+            record = read_json(receipt)
+            if record.get("request") != body or record.get("endpoint") != "/v1beta/interactions":
+                raise ValueError("Saved Gemini request differs; a retry must preserve the exact request")
+            record.setdefault("remote_posts", 1)
+        while True:
+            begin_attempt(receipt, record, request.max_retries)
+            try:
+                response = self.request_json("POST", record["endpoint"], body)
+                response_path = take / "response.json"
+                write_json(response_path, response)
+                finish_attempt(receipt, record, "response_received", response_file=response_path.name,
+                               response_sha256=digest(response_path), **self.last_response_metadata)
+                break
+            except GeminiRejected as error:
+                state = "retryable_failure" if transient(error.status_code,
+                          self.last_response_metadata.get("error_code")) else "rejected"
+                finish_attempt(receipt, record, state, **self.last_response_metadata)
+                if state == "rejected":
+                    raise
+                # The next iteration checks the durable limit and waits before posting.
+            except (UnknownSubmission, OSError):
+                finish_attempt(receipt, record, "unknown", failure_type="UncertainResponse",
+                               **self.last_response_metadata)
+                raise UnknownSubmission("Gemini submission/response persistence is uncertain; "
+                                        "reconcile the saved attempt before retrying") from None
         return _decode_response(take, record)

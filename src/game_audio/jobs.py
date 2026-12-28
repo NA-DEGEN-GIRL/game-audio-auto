@@ -17,6 +17,7 @@ from .gemini import Gemini
 from .gemini import recover_saved as recover_gemini
 from .local import generate_local
 from .models import EditRequest, FinishDialogueRequest, GenerateRequest, ImportRequest, Playback, Review
+from .remote_retries import retryable
 from .storage import digest, job_path, new_revision, now, read_json, resolve, write_json
 
 
@@ -143,6 +144,9 @@ def saved_raw(take: Path, receipt_name: str):
     receipt = read_json(receipt_path)
     if receipt.get("state") not in ("downloaded", "generated"):
         if receipt_name == "remote.json":
+            if retryable(receipt) and not any((take / name).exists() for name in
+                                             ("provider.mp3", "provider.partial")):
+                return None
             raise UnknownSubmission("A paid attempt exists; reconcile its saved receipt before resuming")
         return None
     raw = take / receipt["file"]
@@ -183,7 +187,7 @@ def generate_take(root, request, selection, take, settings, pending_takes):
         try:
             account = client.account()
             remaining = account["credits_remaining"]
-            estimate = current["estimated_credits"]
+            estimate = current["estimated_max_credits"]
             if remaining is None:
                 raise ValueError("Account usage is unavailable; resolve read access before a paid request")
             if remaining <= 0 or (estimate is not None and remaining < estimate):

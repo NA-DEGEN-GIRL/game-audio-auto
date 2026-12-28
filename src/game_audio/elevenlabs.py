@@ -5,6 +5,7 @@ import httpx
 
 from .config import credential
 from .models import GenerateRequest, Settings
+from .remote_retries import begin_attempt, error_code, finish_attempt, retryable, transient
 from .storage import digest, now, read_json, write_json
 
 API = "https://api.elevenlabs.io"
@@ -19,6 +20,7 @@ class ElevenLabs:
         key, _ = credential(root, settings)
         if not key:
             raise ValueError("ElevenLabs API key is missing; use only-local mode")
+        self.settings = settings
         self.client = httpx.Client(base_url=API, headers={"xi-api-key": key},
                                    timeout=httpx.Timeout(600, connect=20), transport=transport,
                                    follow_redirects=False)
@@ -61,6 +63,7 @@ class ElevenLabs:
 
     def generate(self, request: GenerateRequest, selected: dict, take: Path, output_format: str):
         receipt = take / "remote.json"
+        previous = None
         if receipt.exists():
             previous = read_json(receipt)
             if previous.get("state") == "downloaded":
@@ -68,8 +71,11 @@ class ElevenLabs:
                 if not raw.is_file() or digest(raw) != previous["sha256"]:
                     raise ValueError("Saved provider output is missing or changed; reconcile, do not regenerate")
                 return raw, previous
-            raise UnknownSubmission("A previous paid attempt exists. Inspect remote.json and history; "
-                                    "recover its audio instead of submitting again")
+            if not retryable(previous) or any((take / name).exists() for name in ("provider.partial", "provider.mp3")):
+                raise UnknownSubmission("A previous paid attempt exists. Inspect remote.json and history; "
+                                        "recover its audio instead of submitting again")
+        if self.settings.mode == "only_local":
+            raise ValueError("Only-local mode blocks ElevenLabs generation")
         model = selected["model"]
         if request.kind in ("sfx", "ambience"):
             endpoint = "/v1/sound-generation"
@@ -89,41 +95,49 @@ class ElevenLabs:
             output_format = "auto"
         if output_format != "auto" and not output_format.startswith("mp3_"):
             raise ValueError("Initial ElevenLabs adapter supports MP3 source formats; WAV masters are decoded locally")
-        record = {"state": "submitting", "started_at": now(), "endpoint": endpoint,
+        record = {"state": "submitting", "provider": "elevenlabs", "started_at": now(), "endpoint": endpoint,
                   "model": model, "output_format": output_format, "request": body,
-                  "seed_sent": request.kind == "dialogue"}
-        write_json(receipt, record)  # Persist before the single potentially paid POST.
+                  "seed_sent": request.kind == "dialogue", "remote_posts": 0}
+        if previous is not None:
+            if any(previous.get(key) != record[key] for key in ("endpoint", "model", "output_format", "request")):
+                raise ValueError("Saved ElevenLabs request differs; a retry must preserve the exact request")
+            record = previous
+            record.setdefault("remote_posts", 1)
         temporary = take / "provider.partial"
-        try:
-            with self.client.stream("POST", endpoint, json=body,
-                                    params={"output_format": output_format}) as response:
-                record["http_status"] = response.status_code
-                for header in ("request-id", "x-request-id", "history-item-id", "song-id", "character-cost"):
-                    if response.headers.get(header):
-                        record[header] = response.headers[header]
-                if response.status_code != 200:
-                    record["state"] = "rejected" if 400 <= response.status_code < 500 else "unknown"
-                    write_json(receipt, record)
-                    if record["state"] == "unknown":
-                        raise UnknownSubmission("ElevenLabs returned an uncertain result; inspect the saved receipt")
-                    raise ValueError(f"ElevenLabs generation rejected with HTTP {response.status_code}; no retry sent")
-                record["state"] = "receiving"
-                record["content_type"] = response.headers.get("content-type", "")
-                write_json(receipt, record)
-                with temporary.open("wb") as f:
-                    for chunk in response.iter_bytes():
-                        f.write(chunk)
-            if not temporary.stat().st_size:
-                raise UnknownSubmission("ElevenLabs returned an empty stream; reconcile this attempt")
-            raw = take / "provider.mp3"
-            temporary.replace(raw)
-            record.update(state="downloaded", file=raw.name, sha256=digest(raw), completed_at=now())
-            write_json(receipt, record)
-            return raw, record
-        except (httpx.HTTPError, OSError) as error:
-            record.update(state="unknown", failure_type=type(error).__name__)
-            write_json(receipt, record)
-            raise UnknownSubmission("Provider submission/download outcome is uncertain; no automatic retry") from None
+        while True:
+            begin_attempt(receipt, record, request.max_retries)
+            try:
+                with self.client.stream("POST", endpoint, json=body,
+                                        params={"output_format": output_format}) as response:
+                    metadata = {"http_status": response.status_code}
+                    for header in ("request-id", "x-request-id", "history-item-id", "song-id", "character-cost"):
+                        if response.headers.get(header):
+                            metadata[header] = response.headers[header]
+                    if response.status_code != 200:
+                        response.read()
+                        code = error_code(response)
+                        state = "retryable_failure" if transient(response.status_code, code) else "rejected"
+                        finish_attempt(receipt, record, state, error_code=code,
+                                       retry_after=response.headers.get("retry-after"), **metadata)
+                        if state == "retryable_failure":
+                            continue
+                        raise ValueError(f"ElevenLabs generation failed with HTTP {response.status_code}")
+                    finish_attempt(receipt, record, "receiving",
+                                   content_type=response.headers.get("content-type", ""), **metadata)
+                    with temporary.open("wb") as f:
+                        for chunk in response.iter_bytes():
+                            f.write(chunk)
+                if not temporary.stat().st_size:
+                    finish_attempt(receipt, record, "unknown", failure_type="EmptyStream")
+                    raise UnknownSubmission("ElevenLabs returned an empty stream; reconcile this attempt")
+                raw = take / "provider.mp3"
+                temporary.replace(raw)
+                finish_attempt(receipt, record, "downloaded", file=raw.name, sha256=digest(raw), completed_at=now())
+                return raw, record
+            except (httpx.HTTPError, OSError) as error:
+                finish_attempt(receipt, record, "unknown", failure_type=type(error).__name__)
+                raise UnknownSubmission("Provider submission/download outcome is uncertain; "
+                                        "reconcile the saved attempt before retrying") from None
 
     def recover_history(self, take: Path, history_id: str):
         receipt = take / "remote.json"

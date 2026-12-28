@@ -37,7 +37,7 @@ def test_receipt_is_saved_before_post_and_download_reused(tmp_path, monkeypatch)
         client.close()
 
 
-@pytest.mark.parametrize("failure", ["timeout", "server", "empty", "rejected"])
+@pytest.mark.parametrize("failure", ["timeout", "empty", "rejected"])
 def test_uncertain_or_rejected_attempt_is_never_reposted(tmp_path, monkeypatch, failure):
     calls = []
 

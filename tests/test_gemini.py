@@ -176,7 +176,7 @@ def test_official_rest_body_receipt_response_provenance_and_reuse(tmp_path, monk
         client.close()
 
 
-@pytest.mark.parametrize("failure", ["timeout", "server", "rejected", "malformed", "no_audio", "bad_audio"])
+@pytest.mark.parametrize("failure", ["timeout", "rejected", "malformed", "no_audio", "bad_audio"])
 def test_failed_submission_is_never_reposted_or_downgraded(tmp_path, monkeypatch, failure):
     calls = []
 
@@ -350,14 +350,14 @@ def test_complete_response_saved_before_receipt_update_recovers_without_repost(t
         original_write(path, value)
 
     client = client_for(tmp_path, monkeypatch, handler)
-    monkeypatch.setattr("game_audio.gemini.write_json", crash_before_receipt)
+    monkeypatch.setattr("game_audio.remote_retries.write_json", crash_before_receipt)
     try:
         with pytest.raises((KeyboardInterrupt, UnknownSubmission)):
             client.generate(dialogue(), {"model": "gemini-3.8-flash-tts"}, tmp_path)
         assert (tmp_path / "response.json").is_file()
         assert read_json(tmp_path / "remote.json")["state"] in ("submitting", "unknown")
         saved_hash = digest(tmp_path / "response.json")
-        monkeypatch.setattr("game_audio.gemini.write_json", original_write)
+        monkeypatch.setattr("game_audio.remote_retries.write_json", original_write)
         monkeypatch.delenv("GEMINI_API_KEY")
         raw, receipt = recover_saved(tmp_path)
         assert raw.read_bytes() == wav_bytes()

@@ -67,4 +67,6 @@ uv run --no-sync ruff check src scripts tests .agents/skills/game-audio/scripts
 uv run --no-sync pytest -q
 ```
 
+Gemini·ElevenLabs 음원 생성은 일시적 HTTP 500·502·503·504·429에 기본 2회 재시도합니다. 같은 작업에 시도 기록과 제한을 남겨 재개해도 무한 반복하지 않습니다. `max_retries: 0`으로 끌 수 있으며, 응답을 잃은 요청은 기존 결과를 먼저 확인합니다. 자세한 내용은 [재시도와 복구](.agents/skills/game-audio/references/retries.md)를 참고하세요.
+
 테스트는 합성 오디오 파일·모의 API를 사용하며 유료 요청을 보내지 않습니다. 실제 Windows 백그라운드 편집 작업도 검사합니다. 이 테스트 결과는 모델의 자연스러운 음질을 입증하지 않습니다.

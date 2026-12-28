@@ -115,7 +115,7 @@ def test_uncertain_and_rejected_creation_never_reposted(tmp_path, monkeypatch, f
         voices.create_voice(tmp_path, design())
     assert len(calls) == 1
     receipt = read_json(tmp_path / ".assets/voices/gregory-v1/remote.json")
-    assert receipt["state"] == ("rejected" if failure == "rejected" else "unknown")
+    assert receipt["state"] == ("unknown" if failure == "timeout" else "rejected")
     assert "private-test-gemini-key" not in json.dumps(receipt)
     assert voices.plan_voice(tmp_path, design())["state"] == "needs_reconciliation"
 

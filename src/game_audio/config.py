@@ -181,8 +181,9 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
         if request.max_credits is not None:
             if estimated_credits is None:
                 blockers.append("This adapter cannot enforce a credit estimate for music; resolve the budget first")
-            elif estimated_credits > request.max_credits:
-                blockers.append("Estimated batch credits exceed max_credits")
+            elif estimated_credits * (1 + request.max_retries) > request.max_credits:
+                blockers.append("Estimated batch credits including retry allowance exceed max_credits; "
+                                "reduce variants or max_retries")
     elif provider == "gemini":
         if model not in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
             raise ValueError("Select gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts")
@@ -235,7 +236,12 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
         "effective_mode": settings.mode if provider == "gemini" else effective_mode(root, settings),
         "variants": request.variants,
         "remote_calls": request.variants if provider in ("elevenlabs", "gemini") else 0,
-        "automatic_paid_retries": 0, "estimated_credits": estimated_credits,
+        "automatic_paid_retries": request.max_retries if provider in ("elevenlabs", "gemini") else 0,
+        "max_remote_calls": request.variants * (1 + request.max_retries)
+                            if provider in ("elevenlabs", "gemini") else 0,
+        "estimated_credits": estimated_credits,
+        "estimated_max_credits": estimated_credits * (1 + request.max_retries)
+                                 if estimated_credits is not None else None,
         "music_eligibility": music_eligibility,
         "character_voice": character_voice,
         "request_notes": ["Gemini seed and language fields are metadata only; language is inferred from text"]
