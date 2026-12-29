@@ -1,13 +1,13 @@
 # Game Audio Auto
 
-게임용 효과음·환경음·대사·배경음악·노래를 만들고 편집·검수하는 Codex 스킬과 로컬 런타임입니다. 3D 프로젝트와 별도로 관리합니다.
+게임용 효과음·환경음·대사·배경음악·노래를 만들고 편집·검수하는 Codex 스킬과 로컬 런타임입니다. 3D 모델과 게임 효과를 만드는 [3d-asset-auto](https://github.com/NA-DEGEN-GIRL/3d-asset-auto)와 별도로 관리합니다. 두 저장소와 외부 도구의 관계는 [연결 관계도](https://github.com/NA-DEGEN-GIRL/3d-asset-auto#저장소와-연결-관계)에 있습니다.
 
 공개 저장소에는 소스 코드·스킬·테스트만 포함됩니다. API 키, 개인 설정, 모델 가중치, 생성 음원, 카탈로그, 작업·청취 기록은 포함하지 않습니다. 키와 설정은 자신의 로컬 환경에서 구성합니다.
 
 | 역할 | 구성 |
 | --- | --- |
 | 게임별 판단 | `game-audio` 스킬: 사운드 구성, 변주, 루프, 타이밍, 검수 |
-| 효과음·환경음·배경음악 | 기본은 `hub-soundgen` 스킬(OpenAI Sound). 완성된 WAV를 `import`로 가져와 편집·검수 |
+| 효과음·환경음·배경음악 | 기본은 [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)의 `hub-soundgen` 스킬(OpenAI Sound). 완성된 WAV를 `import`로 가져와 편집·검수 |
 | 사람 목소리 | 기본은 Gemini 3.8 Flash TTS: 같은 voice ID로 상황별 연기 생성, 밀도 강화 후처리 기본 |
 | 가사가 있는 노래 | 기본은 ElevenLabs Music v2.5. 가사를 받거나 LLM이 씀. [만드는 법](.agents/skills/game-audio/references/music.md#songs-with-lyrics) |
 | ElevenLabs | 노래 말고도 이름을 말하면 사용. 효과음 Sound Effects v3, 배경음악 Music v2.5, 음성 Eleven v3(v4는 직접 지정) |
@@ -47,7 +47,7 @@
  └─ 합격 ───────────────────── WAV와 재생 정보 전달
 ```
 
-**로컬 생성 모델은 없습니다.** ACE-Step, Stable Audio, Qwen은 실제로 쓰이지 않아 뺐습니다. 전에 만든 음원은 그대로 읽고 편집할 수 있습니다. 나중에 쓸 만한 모델이 나오면 이 런타임에 설치하지 않고, 3D 모델 생성처럼 ComfyUI 서버에 올려 `comfy-bridge`로 부르는 것을 원칙으로 합니다.
+**로컬 생성 모델은 없습니다.** ACE-Step, Stable Audio, Qwen은 실제로 쓰이지 않아 뺐습니다. 전에 만든 음원은 그대로 읽고 편집할 수 있습니다. 나중에 쓸 만한 모델이 나오면 이 런타임에 설치하지 않고, 3D 모델 생성처럼 ComfyUI 서버에 올려 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge)로 부르는 것을 원칙으로 합니다.
 
 플러그인 설치만으로 모든 생성 도구의 인증이 완료됐다고 가정하지 않습니다. 확인한 ElevenLabs 생성 스킬은 API 키를 요구합니다. 실제로 인증된 도구가 제공되면 별도 키를 다시 요구하지 않고 활용할 수 있습니다.
 
