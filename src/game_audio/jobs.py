@@ -163,9 +163,12 @@ def generate_take(root, request, selection, take, settings, pending_takes):
     current = plan(root, fixed, settings)
     if not current["ready"]:
         raise ValueError("; ".join(current["blockers"]))
+    # The manifest hash covers the whole creation record; a Gemini expiry legitimately moves with every use.
+    bound, saved = (p and (p["voice_id"], p["sha256"]) for p in
+                    (current.get("character_voice"), selection.get("character_voice")))
+    if bound != saved:
+        raise ValueError("The bound voice profile changed; reconcile the saved job before generation")
     if provider == "gemini":
-        if current.get("character_voice") != selection.get("character_voice"):
-            raise ValueError("Bound Gemini voice profile changed; reconcile the saved job before generation")
         lock = root / ".assets/.locks/gemini.lock"
         lock.parent.mkdir(parents=True, exist_ok=True)
         with FileLock(lock, timeout=3600):

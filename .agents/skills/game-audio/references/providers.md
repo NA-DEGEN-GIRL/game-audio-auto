@@ -1,6 +1,6 @@
 # ElevenLabs access and plugin cooperation
 
-ElevenLabs makes songs with lyrics by default, and any other sound when the user names it or leaves the choice to you; [SKILL.md](../SKILL.md#choose-the-tool) owns that decision. For Gemini, the default for speech, use [character-voices.md](character-voices.md). It has separate credentials and Voices/TTS APIs; ElevenLabs plugins, voice IDs and credits do not apply to it.
+ElevenLabs makes speech and songs with lyrics by default, and any other sound when the user names it or leaves the choice to you; [SKILL.md](../SKILL.md#choose-the-tool) owns that decision. How to choose, design and direct a voice is in [elevenlabs-voices.md](elevenlabs-voices.md). Gemini speech has separate credentials, voices and APIs: [gemini-voices.md](gemini-voices.md).
 
 ## Access check
 
@@ -12,33 +12,20 @@ Use the installed relevant skill for prompting and supported SDK operations; rec
 
 ## Speech models
 
-Selection policy **2026-12-28**: use **Gemini 3.8 Flash TTS for all speech** unless ElevenLabs is named, and **`eleven_v3` when ElevenLabs is named without a model**. ElevenLabs now presents v4 as its flagship and v3 as the previous generation; a newer release does not establish better character fit, so v4 stays an explicit choice. Accepted character/provider choices take precedence.
-
-| Situation | Selection |
+| Model | Use |
 | --- | --- |
-| New speech of any kind, no provider named | Gemini 3.8 Flash TTS + density finishing |
-| ElevenLabs named without a model | Eleven v3 |
-| Existing accepted character model/voice | Preserve it, including an accepted v4 character |
-| Explicit v4 request | Eleven v4 |
-| Realistic NPC, narration or recorded-voice reproduction | V4 may be proposed as an audition; keep the selected/default provider until requested or accepted |
-| Explicit low-latency v4 request | Eleven v4 Turbo |
-| Explicit Gemini request | Gemini 3.8 Flash TTS, density finishing by default |
+| `eleven_v4` | Default for all speech since 2026-12-29 |
+| `eleven_v4_turbo` | Low latency or half the cost, when the user asks for it or for drafts |
+| `eleven_v3` | Only by name, or for a character accepted on it |
+| `eleven_ttv_v4` | Designs and remixes voices; the runtime names it because the service still defaults to v3 for remixes |
 
-**Designed voices, checked 2026-12-28:** the earlier warning that Voice Design voices sound worse on v4 is gone from the official pages. [Voice Design v4](https://elevenlabs.io/docs/help-center/product/voices/voice-design/what-is-voice-design) (`eleven_ttv_v4`) designs voices for v4, and those voices also work with earlier models. A voice designed before it may still differ between v3 and v4, and v4 clones follow the source recording more closely than v3 clones, so compare before moving an accepted character. The remix endpoint still defaults to `eleven_ttv_v3`; name the model. Voice creation is a separate operation outside this runtime. The CLI selects Gemini for speech with `provider: "auto"` and v3 for named ElevenLabs dialogue; explicit saved models are never rewritten by policy changes.
+An accepted character keeps its model, and saved jobs are never rewritten by a change of default. Voices designed for v4 also work with older models. Clones made for older models can sound different on v4 or need retraining with the speaker's consent; do not create or retrain a clone when an existing or designed voice suffices.
 
-The existing `POST /v1/text-to-speech/{voice_id}` route supports these model IDs; the authenticated `GET /v1/models` lists v4 and v4 Turbo with `can_do_text_to_speech: true`. Keep `model_id` explicit. The adapter sends exact text/audio tags, the selected existing voice, `language_code` and a best-effort seed. Repeated seeds do not guarantee identical audio. It remains a single-speaker file-generation adapter, not a live WebSocket or multi-speaker implementation. The runtime's request limit is 5,000 characters, which is also v3's service limit; v4 has accepted 100,000 since 2026-11-23.
+The runtime calls `POST /v1/text-to-speech/{voice_id}` with the exact text and tags, `model_id`, `language_code`, `stability` if given and a best-effort seed; the same seed does not guarantee identical audio. It makes one file with one speaker per take. Its limit is 5,000 characters per request, although v4 accepts 100,000. v4 also has a Similarity setting and `clone_strength` for professional clones, which the runtime does not send.
 
-Use inline directions such as `[whispers]`, `[angry]`, `[laughs]` and punctuation. Do not add SSML `<break>` tags. V4 exposes Stability and Similarity, plus `clone_strength` for professional clones; Style and Speed settings are not supported. These overrides are not currently runtime request fields. Avoid background sound tags for a dry game dialogue asset unless requested. A reused voice ID preserves the selected identity, but a new model may change its realized timbre and accent: compare rather than promise identical sound.
+When a performance is wrong, look at voice, wording and direction separately, and change one of them per comparison. Compare directions in two languages only with the same voice, words, model and finishing, and with several takes each; one take per condition cannot separate the effect from chance. Test in the language of the game. Label comparisons between tools as different voices, not as one speaker on two models.
 
-For character acting, diagnose voice selection, spoken wording and delivery directions separately. Generic `[sinister]` or `[angry]` tags do not specify a boss's vocal weight, articulation or pacing. Use concise audible qualities, for example `[low, gravelly voice] [menacing] [natural conversational pace]`, then compare a more explicit direction if needed. Keep directions inside audio-tag brackets; ordinary prose prepended to TTS text may be spoken aloud. Use slow pacing only when the scene calls for it; a threatening boss need not speak slowly. A playful selected voice or playful dialogue can still bias the result. Keep the character's voice and spoken words fixed for a prompt comparison; audition a different voice as a separately labeled experiment, not a silent identity replacement.
-
-English descriptive tags with Korean dialogue are a useful experiment, not a proven universal advantage. Check whether prior tags were already English before blaming their language. To compare English and Korean directions, translate the same direction and preserve voice, dialogue, model, seed and postprocessing. One take per condition does not separate language effects from generation variability. Retain dry sources and matched-volume previews; do not present pitch shifts, distortion or reverb as evidence of improved model acting. If v3 suits an established character better, preserve that explicit preference rather than forcing an upgrade.
-
-Distinguish the language of the **spoken script** from the language of its **acting directions**. For multilingual diagnosis, compare translated scripts under equivalent directions with the same provider/voice, and record the language and model. The v4 product guide says cross-language generation prioritizes natural target-language speech over carrying the source accent; that is not proof of a Korean-specific bug or identical character texture. Test in the actual game language. Cross-provider auditions use separately identified voices and finishing: Gemini's density default and different voice identity must be visible rather than described as a same-speaker model benchmark.
-
-The connected speech plugin's checked schema now includes `eleven_v4`. Prefer it for ordinary generation when it supports the requested controls and archival. Use the guarded runtime for API verification and controlled comparisons requiring a recorded seed, exact prior request or durable local jobs; the plugin does not expose seed. Do not modify the plugin cache. Preserve old model labels/receipts, and resume saved jobs without upgrading or automatically retrying them. Older cloned voices can need v4 retraining/verified consent; do not create or retrain a clone for a model test when an existing library voice suffices.
-
-Sources: [launch](https://elevenlabs.io/blog/eleven-v4), [model/product guide](https://elevenlabs.io/docs/eleven-creative/playground/text-to-speech), [speech API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert), [prompting](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices).
+The connected ElevenLabs plugin lists `eleven_v4` too. Use it when no private key is set, if it supports the needed settings and saving; with a key the runtime comes first, because it records requests and can resume them. Do not modify the plugin cache.
 
 ## Music v2.5 model and transport
 
@@ -61,7 +48,7 @@ The private file contains the key alone. `doctor` reports only presence/source, 
 
 If the user already chose a private path, use it; do not force the plugin's example `.env` convention or ask to rotate a valid key. If using an official SDK example directly, supply the key only inside that process. No global environment change is needed.
 
-`key-status requested` records a question already asked; it does not ask the question itself. `key-status declined` records that the user wants no ElevenLabs key: do not ask again. It leaves the other tools available; `mode only_local` is the separate choice to block all remote generation. `key-status configured` records setup state, while a real read query is the authentication evidence. Key presence never changes the default tool: a request that names ElevenLabs without a key reports a blocker, and so does speech without a Gemini key. The runtime cannot inspect connector-managed authentication. Existing audio import/edit stays local regardless of its original provider.
+`key-status requested` records a question already asked; it does not ask the question itself. `key-status declined` records that the user wants no ElevenLabs key: do not ask again. It leaves the other tools available; `mode only_local` is the separate choice to block all remote generation. `key-status configured` records setup state, while a real read query is the authentication evidence. Key presence never changes the default tool: speech, a song or a request that names ElevenLabs reports a blocker without its key, and Gemini speech does so without the Gemini key. The runtime cannot inspect connector-managed authentication. Existing audio import/edit stays local regardless of its original provider.
 
 An invalid/unauthorized key is not a successful capability check. Explain the observed failure once; editing existing audio can continue. If the user explicitly required ElevenLabs, do not relabel another tool's result as fulfilling that requirement. Do not silently reroute an already submitted job.
 
@@ -77,11 +64,11 @@ For plugin calls, preserve a pending receipt before submission (prompt/model, re
 
 ## Format and API scope
 
-Effects and ambience use **`eleven_text_to_sound_v3`** (0.5–30 seconds). It follows prompts with several parts in order, so list events as they should happen; exact repeat counts are not reliable. `loop: true` works with v3: a real request was accepted on 2026-12-28, although one vendor blog post still limits looping to v2. `eleven_text_to_sound_v2` remains the server's omitted-model default but is removed on **2027-03-01**; the runtime accepts it only for older work and says so in the plan.
+Effects and ambience use **`eleven_text_to_sound_v3`** (0.5–30 seconds). It follows prompts with several parts in order, so list events as they should happen; exact repeat counts are not reliable. v3 accepts `loop: true` (a real request on 2026-12-28), although one vendor blog post still limits looping to v2, so listen to the seam. `eleven_text_to_sound_v2` remains the server's omitted-model default but is removed on **2027-03-01**; the runtime accepts it only for older work and says so in the plan.
 
 ElevenLabs SFX descriptions are limited to **450 characters**. Count the actual submitted string before a paid call; keep action, material, perspective and necessary exclusions. The plugin's model schema and cost estimate may omit this constraint and accept an overlong node, while the generation later fails validation. [Official SFX guide](https://elevenlabs.io/docs/eleven-creative/playground/sound-effects).
 
-The core adapter supports standard text SFX, existing-voice TTS and prompt-based music. Voice creation/cloning on ElevenLabs, alignment, isolation, stems, music composition-plan editing and inpainting use a relevant available plugin/SDK operation when requested; they are not implemented CLI flags.
+The core adapter supports standard text SFX, existing-voice TTS, prompt-based music, and [designing and remixing voices](elevenlabs-voices.md#design-a-voice). Voice cloning, multi-speaker dialogue, alignment, isolation, stems, music composition-plan editing and inpainting use a relevant available plugin/SDK operation when requested; they are not implemented CLI flags.
 
 The API also returns WAV up to 48 kHz for SFX and TTS (44.1 kHz and above needs the Pro tier); the adapter does not request it. For SFX/TTS the initial core adapter saves MP3 (`mp3_44100_128` compatibility default; configure a permitted higher bitrate such as `mp3_44100_192` after checking the plan). Music requests use the API's `auto` MP3 format. The original is retained alongside the decoded WAV. For a required lossless provider source, select an available plugin/SDK lossless output path and import the correctly decoded file; do not call MP3-to-WAV lossless source generation.
 

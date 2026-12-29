@@ -116,8 +116,8 @@ Do not re-encode or edit a fetched WAV and then claim the original review. Liste
 
 ## Invariants this route does not change
 
-- Provider rules: with no provider named, effects, ambience and instrumental music go to `hub-soundgen`, songs with lyrics to ElevenLabs and speech to Gemini; `only_local` blocks all generation, and the ElevenLabs credit limits plus the `max_credits` blocker are unchanged. `import` a Hub WAV here only when it is on this PC.
-- Job and recovery rules: no duplicate or automatic paid retry, and unknown outcomes are reconciled.
+- Provider rules: with no provider named, effects, ambience and instrumental music go to `hub-soundgen`, speech and songs with lyrics to ElevenLabs; `only_local` blocks all generation, and the ElevenLabs credit limits plus the `max_credits` blocker are unchanged. `import` a Hub WAV here only when it is on this PC.
+- Job and recovery rules: no duplicate submission; confirmed transient failures use the saved [retry limit](retries.md), and unknown outcomes are reconciled.
 - Evidence rules: numerical analysis, listening, repetition and game integration stay separate, and `review` sidecars stay bound to the delivered file hash.
 
 ## Verified transport evidence (2026-09-20)

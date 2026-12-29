@@ -38,10 +38,10 @@ def test_routing_exposes_density_only_for_gemini_by_default(tmp_path, monkeypatc
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-only")
     assert plan(tmp_path, dialogue(), Settings())["dialogue_processing"] == "density"
     assert plan(tmp_path, dialogue(dialogue_processing="none"), Settings())["dialogue_processing"] == "none"
-    auto = dialogue().model_copy(update={"provider": "auto"})
+    auto = dialogue().model_copy(update={"provider": "auto", "voice_id": "voice_hero"})
     selected = plan(tmp_path, auto, Settings())
     assert selected["provider"] == "gemini" and selected["dialogue_processing"] == "density"
-    named = auto.model_copy(update={"provider": "elevenlabs"})
+    named = auto.model_copy(update={"provider": "elevenlabs", "voice_id": "5jojB5CKi8NRVDTBYUFc"})
     assert plan(tmp_path, named, Settings())["dialogue_processing"] == "none"
     assert plan(tmp_path, named.model_copy(update={"dialogue_processing": "density"}),
                 Settings())["dialogue_processing"] == "density"

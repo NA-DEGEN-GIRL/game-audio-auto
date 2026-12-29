@@ -35,8 +35,18 @@ def parser():
         if command == "resume":
             item.add_argument("--async", dest="background", action="store_true")
     sub.add_parser("account", help="Read subscription/usage only")
-    voices = sub.add_parser("voices", help="Read available voices without creating one")
+    voices = sub.add_parser("voices", help="Read the ElevenLabs account's voices without creating one")
     voices.add_argument("--page-token")
+    library = sub.add_parser("library-voices", help="Find native speakers in the public ElevenLabs library")
+    library.add_argument("--locale", default="ko-KR", help="Language and region, for example ja-JP or en-US")
+    library.add_argument("--gender", choices=["male", "female", "neutral"])
+    library.add_argument("--age", choices=["young", "middle_aged", "old"])
+    library.add_argument("--use-case", help="For example characters_animation; few voices carry it")
+    library.add_argument("--search")
+    library.add_argument("--sort", choices=["trending", "usage_character_count_1y", "cloned_by_count", "created_date"])
+    library.add_argument("--min-notice-days", type=int, help="Days a withdrawn voice stays usable, for example 730")
+    library.add_argument("--custom-rates", action="store_true", help="Include voices that cost more than the normal rate")
+    library.add_argument("--page", type=int, default=0)
     gemini_voices = sub.add_parser("gemini-voices", help="Read Gemini's available voice library")
     gemini_voices.add_argument("--page-token")
     gemini_voice = sub.add_parser("gemini-voice", help="Read a Gemini voice and its expiry metadata")
@@ -44,8 +54,11 @@ def parser():
     gemini_model = sub.add_parser("gemini-model", help="Read model metadata; generates no audio")
     gemini_model.add_argument("model", nargs="?", default=GEMINI_MODELS[0], choices=GEMINI_MODELS)
     for command in ("voice-plan", "voice-create"):
-        item = sub.add_parser(command, help="Plan/create a persistent character voice separately from dialogue")
+        item = sub.add_parser(command, help="Plan/create a designed or remixed character voice separately from dialogue")
         item.add_argument("spec", type=Path)
+    keep = sub.add_parser("voice-keep", help="Store one ElevenLabs preview as a permanent character voice")
+    keep.add_argument("name")
+    keep.add_argument("--preview", type=int, required=True)
     voice_show = sub.add_parser("voice-show", help="Inspect a saved character voice without a remote call")
     voice_show.add_argument("name_or_path")
     history = sub.add_parser("history", help="Read existing generation history")
@@ -109,7 +122,10 @@ def execute(args):
             if command == "gemini-voices":
                 return client.voices(args.page_token)
             if command == "gemini-voice":
-                return client.voice(args.voice_id)
+                from .character_voices import record_expiry
+                voice = client.voice(args.voice_id)
+                record_expiry(root, args.voice_id, voice.get("expire_time"))
+                return voice
             return client.model(args.model)
         finally:
             client.close()
@@ -119,11 +135,18 @@ def execute(args):
             return show_voice(root, args.name_or_path)
         spec = read_json(resolve(root, str(args.spec)))
         return plan_voice(root, spec) if command == "voice-plan" else create_voice(root, spec)
-    if command in ("account", "voices", "history", "recover-history"):
+    if command == "voice-keep":
+        from .elevenlabs_voices import keep_voice
+        return keep_voice(root, args.name, args.preview)
+    if command in ("account", "voices", "library-voices", "history", "recover-history"):
         client = ElevenLabs(root, settings)
         try:
             if command == "voices":
                 return client.voices(args.page_token)
+            if command == "library-voices":
+                return client.library(args.locale, args.page, args.custom_rates, gender=args.gender, age=args.age,
+                                      use_cases=args.use_case, search=args.search, sort=args.sort,
+                                      min_notice_period_days=args.min_notice_days)
             if command == "history":
                 return client.history(args.start_after)
             if command == "account":

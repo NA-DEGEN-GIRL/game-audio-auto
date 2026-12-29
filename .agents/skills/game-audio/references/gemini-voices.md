@@ -1,6 +1,6 @@
 # Voices with Gemini
 
-Default for all speech, characters and narration alike, policy updated **2026-12-28**. Use Gemini 3.8 Flash TTS unless the user names another provider. Preserve an accepted character’s provider/model/voice explicitly. Respect `only_local`. A missing Gemini key blocks this route for setup instead of silently switching providers. Flash-Lite is an explicit lower-cost alternative; do not silently switch an established voice's synthesis model. Gemini dialogue defaults to density finishing (밀도 강화), with the native performance retained separately.
+Use Gemini 3.8 Flash TTS when the user names Gemini, when a character already has a Gemini voice, or when the choice is yours and it [suits the job better](elevenlabs-voices.md#when-gemini-is-the-better-choice). It was the default for speech until 2026-12-29; the default is now [ElevenLabs v4](elevenlabs-voices.md). Write `provider: "gemini"` in the request. With `auto`, only a `gemini-…` model or a stored Gemini voice (`voice_…`) leads here; a prebuilt name such as `Kore` needs the provider. Preserve an accepted character’s provider/model/voice explicitly. Respect `only_local`. A missing Gemini key blocks this route for setup instead of silently switching providers. Flash-Lite is an explicit lower-cost alternative; do not silently switch an established voice's synthesis model. Gemini dialogue defaults to density finishing (밀도 강화), with the native performance retained separately.
 
 ## Setup
 
@@ -27,10 +27,11 @@ Keep two separate layers:
 | Character identity | Stable character name, voice design, observed ID/model/language, preview WAV and hash, observed expiry |
 | Performance | Exact dialogue text, short situation-specific acting instruction, optional vocal tags, take/job IDs and rendered WAVs |
 
-For a fictional persona, prefer **Voice Design**. Design permanent qualities (age range, timbre, regional accent, baseline cadence) in one or two sentences; do not imitate a named real performer. A design request is a separate remote creation, not a flag that should recreate a voice for every line.
+For a fictional persona, prefer **Voice Design**. Design permanent qualities (age range, timbre, regional accent, baseline cadence) in one or two sentences; do not imitate a named real performer. A design request is a separate remote creation, not a flag that should recreate a voice for every line. Write `provider: "gemini"` in the file.
 
 ```json
 {
+  "provider": "gemini",
   "name": "gregoriya-v1",
   "display_name": "광란의 그레고리야",
   "model": "gemini-3.8-flash-tts",
@@ -45,6 +46,24 @@ uv run --no-sync python -m game_audio.cli voice-plan .work/voice-design.json
 uv run --no-sync python -m game_audio.cli voice-create .work/voice-design.json
 uv run --no-sync python -m game_audio.cli voice-show gregoriya-v1
 ```
+
+### Remix an existing voice
+
+To keep a character but change something lasting (older, rougher, brighter, livelier), remix it instead of designing from zero. Add `base_voice` with a prebuilt or stored voice ID, and let `prompt` describe **only what changes**, one or two traits at a time:
+
+```json
+{
+  "provider": "gemini",
+  "name": "gregoriya-older-v1",
+  "display_name": "늙은 그레고리야",
+  "base_voice": "REPLACE_WITH_OBSERVED_VOICE_ID",
+  "prompt": "Slightly older, with a rougher edge and a slower everyday cadence."
+}
+```
+
+`voice-plan` and `voice-create` take this file like a design. The result is a new, independent voice with its own ID and preview; the base voice is not changed. Language and accent stay with the base unless the prompt or `language_code` names another. Google requires a paid-tier project for remixing. A remix is a new identity: compare it with the base before replacing an accepted character. Use `instruction`, not a remix, for the emotion of a single line. Source: [voice remixing](https://aistudio.google.com/docs/voice-remixing).
+
+### Use the voice
 
 Use the returned actual `voice_id` for subsequent dialogue. A prebuilt voice selected from `gemini-voices` is also usable when custom design is unnecessary. Keep accepted and exploratory voices distinct; change the local version name when deliberately redesigning, retaining earlier records.
 
@@ -69,7 +88,23 @@ Use the returned actual `voice_id` for subsequent dialogue. A prebuilt voice sel
 
 Run `plan`, `generate --async`, then inspect the returned job. Omit duration: delivery controls length. The runtime sends `prompt` as the literal transcript and `instruction` as `speech_metadata.style`, not as spoken direction. Keep momentary vocal events in English angle-bracket tags (`<laugh>`, `<gasp>`, `<short pause>`). Avoid changing age/gender/accent in each acting instruction. Do not repeat a long character biography or "keep identical timbre" instruction on every line.
 
-Default to a natural conversational pace; request slow, deliberate speech only when the scene needs it. For pace comparisons, preserve voice, exact transcript and finishing, then vary only the short instruction. For direction-language comparisons, translate equivalent instructions while keeping spoken language separate. Korean and English directions are audition options, not an established quality ranking; one take per condition still contains generation variability. Use a short instruction such as “자연스러운 대화 속도로, 쉼은 짧게 하고 자음은 또렷하게 발음한다.” Keep source audio at its generated speed.
+Default to a natural conversational pace; request slow, deliberate speech only when the scene needs it. For pace comparisons, preserve voice, exact transcript and finishing, then vary only the short instruction. For direction-language comparisons, translate equivalent instructions while keeping spoken language separate. Write the direction in Korean or English; a [small test](#shouting-with-gemini) with a shouted Korean line showed no clear difference. Use a short instruction such as “자연스러운 대화 속도로, 쉼은 짧게 하고 자음은 또렷하게 발음한다.” Keep source audio at its generated speed.
+
+### Shouting with Gemini
+
+First settle the tone as described in [strong emotion and shouting](elevenlabs-voices.md#strong-emotion-and-shouting); in our tests it changed the result more than the tag or the language of the direction did. For Gemini:
+
+- **Direction.** Write the action in `instruction` as one short phrase, such as `blurting out in sudden shock, both sentences rushing out in one breath, loud`. `every word clear` slows a warning down. Do not explain the scene in several sentences; Google warns that long directions cause drift. `instruction` applies to the whole request, so when the emotion changes within a line, such as calm words and then a shout, Google recommends separate turns: make one request per part and join them.
+- **Tags.** Put a tag where it should happen: `<shout> 뒤로 물러나, 다리가 무너진다!`. `<gasp>` delayed the warning in the test, and `<pant>` or `<heavy breath>` probably do the same, so leave them out when the first word must come at once. Other tags are `<scream>` and `<cry>`; keep tags in English for Korean lines too.
+- **Voice.** A voice described as calm, ceremonial, reassuring or narrating resists shouting. Design one for the job (“…is used to shouting at full force over noise”) or remix the character's voice.
+
+Observed on 2026-12-29 in the same test, Korean, first tone. The rater was an audio-capable model whose scores for one file moved by up to 4 points between sessions, so read only the large differences:
+
+- **Tags**, 4–6 takes each: `<shout>` 8.6, no tag 7.0, `<gasp>` 5.0, `<gasp> <shout>` 4.5.
+- **Language of the direction**, the same content in English and Korean, 3 takes each: 7.7 and 7.5 for a short direction, 6.3 and 6.3 for a long one.
+- **Words.** A consonant was heard differently in 5 of 6 takes (“무러진다”, “취로”). ElevenLabs v4 had one false start in 4.
+
+At equal loudness, takes with and without the density finish scored the same in this test. The finish does leave shouts about 2–4 dB quieter than the source, so set the level in the game mix or with `edit`.
 
 For a furious one-word outburst, direct onset, vocal intensity and release in the performance. Keep dry dialogue and later reverb/pitch/layer effects separate so room effects cannot mask weak acting or be mistaken for model ability.
 
@@ -79,13 +114,13 @@ Sources: [Voice Design](https://ai.google.dev/gemini-api/docs/voice-design), [TT
 
 ## Preserve identity and handle expiry honestly
 
-The private `.assets/voices/` archive retains the design request, provider response, ID, preview, hashes and actual `expire_time`. Each name is an immutable design version. Keep finished lines and accepted neutral anchors too. The planner checks local profiles by voice ID, rejects expiry and binds the verified profile hash to the job. External IDs need a `gemini-voice ID` lookup for their current metadata. Retain expired records and select a reviewed successor rather than silently replacing the voice.
+The private `.assets/voices/` archive retains the design or remix request, provider response, ID, preview and hashes. Each name is an immutable version. Keep finished lines and accepted neutral anchors too. The planner finds local profiles by voice ID and binds the verified profile hash to the job. Retain records of deleted voices and select a reviewed successor rather than silently replacing the voice.
 
-Google currently documents **one-year TTL** for stored custom voices and **200 stored voices per project**. Prebuilt voices do not expire. No public renewal endpoint or guaranteed reconstruction from the same design prompt is documented. Use the observed timestamp, not a guessed anniversary.
+A stored custom voice expires **one year after its last use**, not after its creation: every synthesis and every remix based on it moves the date. An unused voice is deleted. Prebuilt voices do not expire, and a project holds **200 stored voices**. The date in the creation record is therefore only the earliest one. `gemini-voice ID` reads the current date and keeps it beside the local profile, where `voice-show` displays it with the time it was checked. When the last known date has passed, planning asks Google once and blocks only if the voice is really gone. For a character that is resting, one short line within the year keeps the voice. A deleted voice cannot be rebuilt from the same prompt.
 
-Saved generated WAVs remain useful production assets and comparison anchors. **Do not promise to restore the same voice from those WAVs.** Current Voice Replication requires reference and consent recordings from the same real adult. Synthesized character audio and synthesized consent are not a supported substitute. At expiry, reassess available migration/renewal features; a newly designed voice requires new comparison and approval of identity. This runtime implements prompted voice design, not replication or automatic renewal.
+Saved generated WAVs remain useful production assets and comparison anchors. **Do not promise to restore the same voice from those WAVs.** Current Voice Replication requires reference and consent recordings from the same real adult. Synthesized character audio and synthesized consent are not a supported substitute. After a deletion, a newly designed voice requires new comparison and approval of identity. This runtime implements voice design and remixing, not replication.
 
-Sources: [Voices API](https://ai.google.dev/api/voices), [Voice Design lifetime](https://ai.google.dev/gemini-api/docs/voice-design#manage-your-voices), [replication requirements](https://ai.google.dev/gemini-api/docs/voice-replication).
+Sources, checked 2026-12-29: [Voices API](https://aistudio.google.com/api-reference/voices), [lifetime and limits](https://aistudio.google.com/docs/speech-generation), [replication requirements](https://ai.google.dev/gemini-api/docs/voice-replication).
 
 ## Receipts and useful tests
 
@@ -107,7 +142,7 @@ The matched preview level used in an audition is not the production loudness tar
 
 ## Comparison helper
 
-When the user requests an ElevenLabs comparison too, choose an observed suitable ElevenLabs voice ID and pass `--eleven-voice-id ID` to `prepare`. New batches create four Gemini and four Eleven v3 takes with equivalent words and provider-specific acting syntax. They are different voices, not a controlled same-speaker benchmark. Previously prepared v4 batches retain their saved model. `prepare`/`collect` do not generate; `generate` uses paid APIs when applicable. Repeated `generate` reuses saved jobs and stops at ambiguous submission state.
+To compare Gemini with ElevenLabs on request, choose an observed suitable ElevenLabs voice ID and pass `--eleven-voice-id ID` to `prepare`. New batches create four Gemini and four Eleven v4 takes with equivalent words and provider-specific acting syntax. They are different voices, not a controlled same-speaker benchmark. Batches prepared earlier keep their saved model. `prepare`/`collect` do not generate; `generate` uses paid APIs when applicable. Repeated `generate` reuses saved jobs and stops at ambiguous submission state.
 
 ```sh
 uv run --no-sync python scripts/gemini_character_demo.py prepare --directory .work/character-demo --eleven-voice-id OBSERVED_ID

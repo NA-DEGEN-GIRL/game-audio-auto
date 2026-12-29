@@ -56,11 +56,13 @@ class GenerateRequest(StrictModel):
     voice_id: str | None = None
     language: str = "ko"
     instruction: str = ""
-    # Records the intended use. Auto routing sends every role to the same speech default.
+    # Records the intended use; it does not change the provider.
     dialogue_role: Literal["unspecified", "character", "narration"] = "unspecified"
     reference_audio: str | None = None
     reference_text: str | None = None
     voice_mode: Literal["custom", "design", "clone"] = "custom"
+    # ElevenLabs speech only. Lower is more emotional and less predictable; unset keeps the voice's own setting.
+    stability: float | None = Field(None, ge=0, le=1)
     # Auto keeps other providers untouched and finishes Gemini dialogue.
     dialogue_processing: Literal["auto", "none", "density"] = "auto"
     # ElevenLabs takes tempo and key in the prompt; planning rejects these two fields with that advice.
@@ -91,6 +93,8 @@ class GenerateRequest(StrictModel):
             raise ValueError("Music eligibility evidence applies to ElevenLabs music or auto music routing")
         if self.kind != "dialogue" and (self.voice_id or self.reference_audio or self.instruction):
             raise ValueError("Voice fields apply only to dialogue")
+        if self.stability is not None and (self.kind != "dialogue" or self.provider == "gemini"):
+            raise ValueError("Stability applies only to ElevenLabs dialogue")
         if self.kind != "dialogue" and self.dialogue_role != "unspecified":
             raise ValueError("Dialogue role applies only to dialogue")
         if self.kind != "dialogue" and self.dialogue_processing not in ("auto", "none"):

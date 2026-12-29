@@ -71,7 +71,7 @@ def test_removed_local_models_are_rejected_but_saved_files_still_load():
 def test_doctor_reports_defaults_without_claiming_hub_access(tmp_path):
     report = capabilities(tmp_path, Settings())
     assert report["defaults"] == {"sfx": HUB_SOUNDGEN, "ambience": HUB_SOUNDGEN, "music": HUB_SOUNDGEN,
-                                  "song_with_vocals": "elevenlabs", "dialogue": "gemini"}
+                                  "song_with_vocals": "elevenlabs", "dialogue": "elevenlabs"}
     assert report["mode"] == "auto" and "outside this runtime" in report["defaults_note"]
     assert "local" not in report
 

@@ -1,4 +1,4 @@
-"""Persistent fictional Gemini voice designs with local receipts and no renewal claims."""
+"""Local registry of character voices, and Gemini voices with their receipts and observed expiry."""
 
 import base64
 import hashlib
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from filelock import FileLock
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from .config import gemini_credential, load_settings
 from .elevenlabs import UnknownSubmission
@@ -22,27 +22,60 @@ from .models import StrictModel
 from .storage import digest, now, read_json, write_json
 
 
+def portable_name(value):
+    if re.fullmatch(r"(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])", value):
+        raise ValueError("Choose a character name that is a portable folder name")
+    return value
+
+
 class VoiceDesignRequest(StrictModel):
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,79}$")
     display_name: str = Field(min_length=1, max_length=160)
     prompt: str = Field(min_length=1, max_length=2000)
-    language_code: str = Field("ko-KR", pattern=r"^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$")
+    # A design defaults to ko-KR; a remix keeps its base voice's language unless this names another.
+    language_code: str | None = Field(None, pattern=r"^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$")
     gender: Literal["male", "female", "neutral"] | None = None
     model: Literal["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] = "gemini-3.8-flash-tts"
+    # Remix: a prebuilt or stored voice ID. prompt then describes only what changes; the base stays as it is.
+    base_voice: str | None = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$")
 
-    @field_validator("name")
-    @classmethod
-    def portable_name(cls, value):
-        if re.fullmatch(r"(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])", value):
-            raise ValueError("Choose a character name that is a portable folder name")
-        return value
+    _name = field_validator("name")(portable_name)
+
+    @model_validator(mode="after")
+    def design_language(self):
+        if self.base_voice is None and self.language_code is None:
+            self.language_code = "ko-KR"
+        return self
 
 
-def _spec_hash(spec):
+def _eleven(raw):
+    """The ElevenLabs module for its requests, None for Gemini's. Saved Gemini requests name only their model."""
+    provider = raw.get("provider") or ("gemini" if str(raw.get("model")).startswith("gemini-") else None)
+    if provider == "gemini":
+        return None
+    if provider != "elevenlabs":
+        raise ValueError('Set "provider": "elevenlabs", the default for speech, or "gemini" in the voice request')
+    from . import elevenlabs_voices
+    return elevenlabs_voices
+
+
+def _spec(raw):
+    raw = {key: value for key, value in raw.items() if key != "provider"}
+    spec = VoiceDesignRequest.model_validate(raw).model_dump()
+    if spec["base_voice"] is None:  # Keeps the saved hash of designs made before remixing existed.
+        del spec["base_voice"]
+    return spec
+
+
+RENEWAL = ("Google moves the expiry to one year after each synthesis or remix that uses the voice; "
+           "an unused voice is deleted and cannot be rebuilt from its samples")
+
+
+def spec_hash(spec):
     return hashlib.sha256(json.dumps(spec, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def _directory(root, name):
+def voice_directory(root, name):
     base = (root / ".assets/voices").resolve()
     directory = (base / name).resolve()
     if directory.parent != base:
@@ -61,11 +94,11 @@ def _expiry(value):
     return expiry <= datetime.now(UTC)
 
 
-def _check_request(directory, spec):
+def check_request(directory, spec):
     path = directory / "request.json"
     if path.exists():
         saved = read_json(path)
-        if saved.get("request") != spec or saved.get("sha256") != _spec_hash(spec):
+        if saved.get("request") != spec or saved.get("sha256") != spec_hash(spec):
             raise ValueError("This character name already has a different design; use a new name")
     elif directory.exists() and any(directory.iterdir()):
         raise ValueError("Character directory has no valid request; reconcile existing files first")
@@ -73,7 +106,11 @@ def _check_request(directory, spec):
 
 def _payload(spec):
     voice = {"model": spec["model"], "type": "prompted", "display_name": spec["display_name"],
-             "language_code": spec["language_code"], "prompted": {"input": spec["prompt"]}}
+             "prompted": {"input": spec["prompt"]}}
+    if spec.get("base_voice"):
+        voice["prompted"]["base_voice"] = spec["base_voice"]
+    if spec["language_code"]:
+        voice["language_code"] = spec["language_code"]
     if spec["gender"]:
         voice["gender"] = spec["gender"]
     return {"store": True, "voice": voice}
@@ -85,9 +122,11 @@ def _model_code(value):
 
 def plan_voice(root: Path, raw_spec: dict):
     """Validate a design and inspect local readiness without sending any requests."""
-    spec = VoiceDesignRequest.model_validate(raw_spec).model_dump()
-    directory = _directory(root, spec["name"])
-    _check_request(directory, spec)
+    if other := _eleven(raw_spec):
+        return other.plan_voice(root, raw_spec)
+    spec = _spec(raw_spec)
+    directory = voice_directory(root, spec["name"])
+    check_request(directory, spec)
     blockers = []
     state = "new"
     remote_calls = 1
@@ -95,7 +134,8 @@ def plan_voice(root: Path, raw_spec: dict):
         summary = show_voice(root, str(directory / "manifest.json"))
         state, remote_calls = "archived", 0
         if summary["expired"]:
-            blockers.append("This stored voice has expired; no supported automatic renewal is implemented")
+            blockers.append("The last known expiry has passed; read the current one with "
+                            f"gemini-voice {summary['voice_id']}")
     elif (directory / "response.json").is_file():
         state, remote_calls = "archive_pending", 0
     elif (directory / "remote.json").exists():
@@ -108,16 +148,17 @@ def plan_voice(root: Path, raw_spec: dict):
         if not gemini_credential(root, settings)[0]:
             blockers.append("Set GEMINI_API_KEY or the configured private Gemini key file")
     return {"name": spec["name"], "provider": "gemini", "model": spec["model"], "state": state,
+            "operation": "remix" if spec.get("base_voice") else "design", "base_voice": spec.get("base_voice"),
             "manifest": str(directory / "manifest.json"), "remote_calls": remote_calls,
             "automatic_paid_retries": 0, "ready": not blockers, "blockers": blockers,
-            "renewal": "No automatic renewal or reconstruction from generated samples is supported"}
+            "renewal": RENEWAL}
 
 
 def _archive_response(root, directory, spec):
     response_path = directory / "response.json"
     response = read_json(response_path)
     receipt = read_json(directory / "remote.json")
-    if receipt.get("request_sha256") != _spec_hash(spec):
+    if receipt.get("request_sha256") != spec_hash(spec):
         raise ValueError("Voice receipt does not match the saved design")
     if receipt.get("response_sha256") and digest(response_path) != receipt["response_sha256"]:
         raise ValueError("Saved voice response changed; reconcile without another POST")
@@ -154,13 +195,13 @@ def _archive_response(root, directory, spec):
         "expire_time": response["expire_time"],
         "display_name": response.get("display_name", spec["display_name"]),
         "language_code": response.get("language_code", spec["language_code"]),
-        "request": spec, "request_sha256": _spec_hash(spec),
+        "request": spec, "request_sha256": spec_hash(spec),
         "response": {"file": "response.json", "sha256": digest(response_path)},
         "sample_audio": {"file": "sample.wav", "sha256": expected, "mime_type": "audio/wav",
                          "sample_rate": rate, "channels": channels, "frames": frames,
                          "duration_seconds": frames / rate},
         "usage": response.get("usage"), "archived_at": now(), "listening": "unreviewed",
-        "renewal": "No supported automatic renewal; archived WAV is not a portable voice identity",
+        "renewal": RENEWAL,
     }
     write_json(directory / "manifest.json", manifest)
     receipt.update(state="archived", voice_id=voice_id, expire_time=response["expire_time"],
@@ -171,12 +212,14 @@ def _archive_response(root, directory, spec):
 
 def create_voice(root: Path, raw_spec: dict):
     """Create once, or finish archiving an already saved remote response after a crash."""
-    spec = VoiceDesignRequest.model_validate(raw_spec).model_dump()
-    directory = _directory(root, spec["name"])
+    if other := _eleven(raw_spec):
+        return other.create_voice(root, raw_spec)
+    spec = _spec(raw_spec)
+    directory = voice_directory(root, spec["name"])
     lock = root / ".runtime/locks" / ("voice-" + spec["name"] + ".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(str(lock), timeout=0):
-        _check_request(directory, spec)
+        check_request(directory, spec)
         if (directory / "manifest.json").exists():
             return show_voice(root, str(directory / "manifest.json"))
         if (directory / "response.json").exists():
@@ -190,10 +233,10 @@ def create_voice(root: Path, raw_spec: dict):
         client = Gemini(root, load_settings(root))
         try:
             directory.mkdir(parents=True, exist_ok=True)
-            write_json(directory / "request.json", {"request": spec, "sha256": _spec_hash(spec)})
+            write_json(directory / "request.json", {"request": spec, "sha256": spec_hash(spec)})
             receipt = {"state": "submitting", "provider": "gemini", "started_at": now(),
                        "endpoint": "/v1beta/voices",
-                       "request_sha256": _spec_hash(spec), "request": _payload(spec)}
+                       "request_sha256": spec_hash(spec), "request": _payload(spec)}
             write_json(directory / "remote.json", receipt)
             try:
                 response = client.request_json("POST", "/v1beta/voices", _payload(spec))
@@ -221,21 +264,24 @@ def create_voice(root: Path, raw_spec: dict):
 def show_voice(root: Path, name_or_path: str):
     """Return verified local metadata, never raw response audio or credentials."""
     if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", name_or_path):
-        directory = _directory(root, name_or_path)
+        directory = voice_directory(root, name_or_path)
     else:
         path = Path(name_or_path)
         path = (path if path.is_absolute() else root / path).resolve()
         directory = path if path.is_dir() else path.parent
         if not path.is_dir() and path.name != "manifest.json":
             raise ValueError("Use a character name or its manifest.json path")
-        if directory != _directory(root, directory.name):
+        if directory != voice_directory(root, directory.name):
             raise ValueError("Voice profile must belong to this project's local registry")
+    request = directory / "request.json"
+    if request.is_file() and (other := _eleven(read_json(request).get("request") or {})):
+        return other.show_voice(root, directory)
     manifest_path = directory / "manifest.json"
     manifest = read_json(manifest_path)
-    spec = VoiceDesignRequest.model_validate(manifest["request"]).model_dump()
-    _check_request(directory, spec)
+    spec = _spec(manifest["request"])
+    check_request(directory, spec)
     if (manifest.get("name") != directory.name or manifest.get("model") != spec["model"]
-            or manifest.get("request_sha256") != _spec_hash(spec)):
+            or manifest.get("request_sha256") != spec_hash(spec)):
         raise ValueError("Voice profile request identity changed")
     response_path = directory / "response.json"
     sample_path = directory / "sample.wav"
@@ -250,21 +296,73 @@ def show_voice(root: Path, name_or_path: str):
             raise ValueError("Voice profile differs from its saved provider response")
     if digest(sample_path) != manifest["sample_audio"]["sha256"]:
         raise ValueError("Saved voice preview changed")
+    seen = _last_seen_expiry(directory, manifest)
     return {"name": manifest["name"], "provider": "gemini", "voice_id": manifest["voice_id"],
             "model": manifest["model"], "response_model": manifest.get("response_model", manifest["model"]),
             "manifest": str(manifest_path), "sha256": digest(manifest_path),
-            "expire_time": manifest["expire_time"], "expired": _expiry(manifest["expire_time"]),
+            "expire_time": seen["expire_time"], "expire_time_checked_at": seen["checked_at"],
+            "expired": _expiry(seen["expire_time"]),
             "sample_audio": {**manifest["sample_audio"], "path": str(sample_path)},
-            "listening": manifest["listening"], "renewal": manifest["renewal"]}
+            "listening": manifest["listening"], "renewal": RENEWAL}
+
+
+def _last_seen_expiry(directory, manifest):
+    """The creation response only holds the earliest expiry; every later use moves it."""
+    path = directory / "expiry.json"
+    if path.is_file():
+        seen = read_json(path)
+        if seen.get("voice_id") == manifest["voice_id"]:
+            return seen
+    return {"expire_time": manifest["expire_time"], "checked_at": manifest["archived_at"]}
+
+
+def _local_manifest(root, voice_id):
+    for path in (root / ".assets/voices").glob("*/manifest.json"):
+        if read_json(path).get("voice_id") == voice_id:
+            return path
+    return None
+
+
+def record_expiry(root: Path, voice_id: str, expire_time):
+    """Keep an expiry just read from Google beside the unchanged creation record. External IDs return None."""
+    path = _local_manifest(root, voice_id)
+    if not path or not expire_time:
+        return None
+    _expiry(expire_time)
+    write_json(path.parent / "expiry.json", {"voice_id": voice_id, "expire_time": expire_time, "checked_at": now()})
+    return show_voice(root, str(path))
 
 
 def voice_for_synthesis(root: Path, voice_id: str):
-    """Bind locally registered identity/expiry to generation; external IDs return None."""
-    for path in (root / ".assets/voices").glob("*/manifest.json"):
-        if read_json(path).get("voice_id") == voice_id:
-            profile = show_voice(root, str(path))
-            if profile["expired"]:
-                raise ValueError("The selected character voice has expired; "
-                                 "automatic recreation is unsupported")
-            return profile
-    return None
+    """Bind locally registered identity to generation; external IDs return None.
+
+    Google is asked, read-only, only once the last known expiry has passed.
+    """
+    path = _local_manifest(root, voice_id)
+    if not path:
+        return None
+    profile = show_voice(root, str(path))
+    profile.pop("previews", None)  # Only ElevenLabs profiles list them; a job needs just the kept voice.
+    if not profile.get("expired"):  # ElevenLabs voices have no expiry.
+        return profile
+    settings = load_settings(root)
+    if settings.mode == "only_local" or not gemini_credential(root, settings)[0]:
+        raise ValueError("The last known expiry of this character voice has passed and Google cannot be asked "
+                         "for the current one here; set the Gemini key, then run gemini-voice " + voice_id)
+    client = Gemini(root, settings)
+    try:
+        current = client.voice(voice_id)
+    except GeminiRejected as error:
+        if error.status_code == 404:
+            raise ValueError("The selected character voice has expired and Google deleted it; "
+                             "automatic recreation is unsupported") from None
+        raise
+    finally:
+        client.close()
+    if not current.get("expire_time"):
+        raise ValueError("Google still lists this character voice but reports no expiry for it; "
+                         "check it with gemini-voice " + voice_id)
+    profile = record_expiry(root, voice_id, current["expire_time"])
+    if profile["expired"]:
+        raise ValueError("The selected character voice has expired; automatic recreation is unsupported")
+    return profile

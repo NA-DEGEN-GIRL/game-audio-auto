@@ -116,8 +116,8 @@ python3 "$CLIENT" fetch game-audio runtime:/.assets/audio/door/<revision>/manife
 
 ## 이 경로가 바꾸지 않는 것
 
-- provider 규칙: 지정이 없으면 효과음·환경음·연주곡은 `hub-soundgen`, 가사가 있는 노래는 ElevenLabs, 음성은 Gemini이고, `only_local`은 모든 생성을 막는다. ElevenLabs 크레딧 한도와 `max_credits` 차단 규칙도 그대로다. Hub가 만든 WAV는 이 PC에 있을 때만 여기서 `import`한다.
-- 작업·복구 규칙: 중복 제출이나 자동 유료 재시도는 없고, 불확실한 결과는 정합성 확인으로 처리한다.
+- provider 규칙: 지정이 없으면 효과음·환경음·연주곡은 `hub-soundgen`, 음성과 가사가 있는 노래는 ElevenLabs이고, `only_local`은 모든 생성을 막는다. ElevenLabs 크레딧 한도와 `max_credits` 차단 규칙도 그대로다. Hub가 만든 WAV는 이 PC에 있을 때만 여기서 `import`한다.
+- 작업·복구 규칙: 중복 제출은 없다. 일시적 실패로 확인된 것만 저장된 [재시도 한도](retries.md) 안에서 다시 시도하고, 불확실한 결과는 정합성 확인으로 처리한다.
 - 증거 규칙: 수치 분석, 청취, 반복 재생, 게임 통합은 각각 별개다. `review` 사이드카는 전달된 파일 해시에 묶인다.
 
 ## 검증된 전송 증거 (2026-09-20)

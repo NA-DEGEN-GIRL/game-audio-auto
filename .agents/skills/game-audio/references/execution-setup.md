@@ -52,12 +52,12 @@ Install FFmpeg and the core Python dependencies for import, edits and analysis.
 Effects, ambience and instrumental music come from the `hub-soundgen` skill: install it and
 connect Account Hub MCP as its own documentation describes. The runtime needs no
 key for that route; import the WAV on the computer that ran the Hub.
-For ElevenLabs, needed for songs with lyrics and when chosen, use an already authenticated tool or the runtime's
+For ElevenLabs, the default for speech and songs with lyrics, use an already authenticated tool or the runtime's
 `.secrets/elevenlabs_api_key` / `ELEVENLABS_API_KEY`; do not copy Windows path
 settings or its .venv to Linux. Use `doctor --online` for a read-only validation.
-For speech, use `.secrets/gemini_api_key` and
-`gemini-voices` for its separate read-only access check; see
-[character voices](character-voices.md). Neither route needs a GPU or a
+For Gemini voices, needed only when they are used, save `.secrets/gemini_api_key` and
+run `gemini-voices` as a separate read-only access check; see
+[voices with Gemini](gemini-voices.md). Neither route needs a GPU or a
 downloaded generation model; the runtime has no local generator.
 
 For an authorized key transfer, copy only the selected provider key files over

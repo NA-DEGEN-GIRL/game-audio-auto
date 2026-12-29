@@ -73,7 +73,7 @@ def prepare(root: Path, directory: Path, eleven_voice_id=None):
                 transcript = text.replace("<laughs> ", "")
                 spec = GenerateRequest(
                     name=f"gregoriya-{token}-{provider}-{mood}", kind="dialogue", provider=provider,
-                    model=MODEL if provider == "gemini" else "eleven_v3",
+                    model=MODEL if provider == "gemini" else "eleven_v4",
                     prompt=text if provider == "gemini" else tags + transcript,
                     voice_id=eleven_voice_id if provider == "elevenlabs" else None,
                     instruction=style if provider == "gemini" else "", language="ko", variants=1,

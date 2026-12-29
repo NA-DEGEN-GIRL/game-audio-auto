@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -10,6 +11,10 @@ HUB_SOUNDGEN = "hub_soundgen"
 SFX_MODELS = ("eleven_text_to_sound_v3", "eleven_text_to_sound_v2")
 # Removal dates published by ElevenLabs, checked 2026-12-28.
 RETIRING_MODELS = {"eleven_text_to_sound_v2": "2027-03-01", "music_v1": "2027-01-31"}
+# These read [tags] in square brackets and have no SSML.
+TAGGED_SPEECH = ("eleven_v4", "eleven_v4_turbo", "eleven_v3")
+# character_cost_multiplier in the ElevenLabs model list, read 2026-12-29.
+HALF_PRICE_SPEECH = ("eleven_v4_turbo", "eleven_flash_v2_5")
 
 
 def load_settings(root: Path):
@@ -63,7 +68,7 @@ def capabilities(root: Path, settings: Settings):
     return {
         "root": str(root), "mode": settings.mode,
         "defaults": {"sfx": HUB_SOUNDGEN, "ambience": HUB_SOUNDGEN, "music": HUB_SOUNDGEN,
-                     "song_with_vocals": "elevenlabs", "dialogue": "gemini"},
+                     "song_with_vocals": "elevenlabs", "dialogue": "elevenlabs"},
         "defaults_note": "Used when no provider is named. hub_soundgen is the hub-soundgen skill: it generates "
                          "outside this runtime and import brings its WAV in. There is no local generator; "
                          "only_local blocks all generation and leaves import and editing",
@@ -78,6 +83,15 @@ def capabilities(root: Path, settings: Settings):
     }
 
 
+def voice_owner(voice_id):
+    """ElevenLabs IDs are 20 letters and digits, stored Gemini voices start with voice_. Other IDs do not tell."""
+    if not voice_id:
+        return None
+    if voice_id.startswith("voice_"):
+        return "gemini"
+    return "elevenlabs" if re.fullmatch(r"[A-Za-z0-9]{20}", voice_id) else None
+
+
 def select_provider(root: Path, request: GenerateRequest, settings: Settings):
     provider = request.provider
     reason = "User/request selected provider"
@@ -86,25 +100,34 @@ def select_provider(root: Path, request: GenerateRequest, settings: Settings):
                          "import and editing still work, or select auto mode first")
     if provider == "auto":
         if request.kind == "dialogue":
-            if request.model and not request.model.startswith("gemini-"):
-                raise ValueError("Set provider explicitly to preserve a non-Gemini voice model")
-            provider, reason = "gemini", "Speech default"
+            # A line for an existing Gemini character stays with Gemini; an unclear voice is never guessed.
+            owner = voice_owner(request.voice_id)
+            if request.voice_id and not owner:
+                raise ValueError("This voice_id does not show whose voice it is. Set provider with it; for a character "
+                                 "made here use the voice_id from voice-show, not the character's name")
+            if (request.model or "").startswith("gemini-") or (owner == "gemini" and not request.model):
+                provider, reason = "gemini", "This voice or model belongs to Gemini"
+            else:
+                provider, reason = "elevenlabs", "Speech default"
+        elif request.kind == "music" and not request.instrumental:
+            provider, reason = "elevenlabs", "Default for songs with vocals; hub-soundgen does not sing"
         elif request.model:
             raise ValueError("Set provider together with a model; without a provider the tool is chosen by "
                              "the kind of sound")
-        elif request.kind == "music" and not request.instrumental:
-            provider, reason = "elevenlabs", "Default for songs with vocals; hub-soundgen does not sing"
         else:
             provider, reason = HUB_SOUNDGEN, "Default for effects, ambience and instrumental music"
     if provider == HUB_SOUNDGEN:
         return provider, None, reason
     if provider == "gemini" and request.kind != "dialogue":
         raise ValueError(f"{provider} does not support {request.kind}")
+    if voice_owner(request.voice_id) not in (None, provider):
+        raise ValueError(f"This voice_id belongs to {voice_owner(request.voice_id)}, not to {provider}; "
+                         "keep a character's provider, model and voice together")
     model = request.model
     if not model:
         if provider == "elevenlabs":
             model = {"sfx": SFX_MODELS[0], "ambience": SFX_MODELS[0],
-                     "dialogue": "eleven_v3", "music": "music_v2_5"}[request.kind]
+                     "dialogue": "eleven_v4", "music": "music_v2_5"}[request.kind]
         else:
             model = "gemini-3.8-flash-tts"
     return provider, model, reason
@@ -132,17 +155,29 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
             estimated_credits = int(request.duration_seconds * 40 * request.variants + 0.999)
         elif request.kind == "dialogue":
             if not request.voice_id:
-                blockers.append("Select an observed voice_id with the voices command")
-            if request.reference_audio or request.instruction or request.voice_mode != "custom":
-                raise ValueError("ElevenLabs dialogue uses an existing voice_id and text/audio tags; "
+                blockers.append("Select a voice_id: library-voices finds native speakers, voice-create makes a new voice")
+            else:
+                from .character_voices import voice_for_synthesis
+                character_voice = voice_for_synthesis(root, request.voice_id)
+            if request.instruction:
+                raise ValueError("instruction is a Gemini field. For ElevenLabs write the acting direction into prompt "
+                                 "as a [tag] before the words it applies to")
+            if model in TAGGED_SPEECH and re.search(r"<[^<>]+>", request.prompt):
+                raise ValueError("ElevenLabs reads [tags] in square brackets; <tags> belong to Gemini and SSML "
+                                 "is not supported by this model")
+            if request.reference_audio or request.reference_text or request.voice_mode != "custom":
+                raise ValueError("ElevenLabs dialogue uses an existing voice_id; "
                                  "voice creation is a separate authoring action")
+            if not re.fullmatch(r"[a-z]{2,3}", request.language):
+                raise ValueError("ElevenLabs takes a language code without a region, for example ko or en")
             if request.duration_seconds:
                 raise ValueError("TTS cannot guarantee duration; omit duration_seconds and inspect the result")
-            if model not in ("eleven_v4", "eleven_v4_turbo", "eleven_v3",
-                             "eleven_multilingual_v2", "eleven_flash_v2_5"):
+            if model not in (*TAGGED_SPEECH, "eleven_multilingual_v2", "eleven_flash_v2_5"):
                 raise ValueError("Select a supported ElevenLabs TTS model")
-            # Conservative standard estimate; actual billing headers remain authoritative.
-            estimated_credits = len(request.prompt) * request.variants
+            # Upper estimate at the normal rate. Real takes were billed about 0.28 credits per character, tags included.
+            characters = len(request.prompt)
+            estimated_credits = request.variants * (
+                (characters + 1) // 2 if model in HALF_PRICE_SPEECH else characters)
         else:
             evidence = request.music_eligibility_evidence or (
                 settings.elevenlabs_music_evidence if settings.elevenlabs_music_eligible else "")
@@ -171,6 +206,11 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
             raise ValueError("Gemini dialogue uses an existing voice_id; voice creation is a separate action")
         if request.duration_seconds:
             raise ValueError("TTS cannot guarantee duration; omit duration_seconds and inspect the result")
+        if request.stability is not None:
+            raise ValueError("Stability applies only to ElevenLabs dialogue")
+        if re.search(r"\[[^\[\]]+\]", request.prompt):
+            raise ValueError("[tags] in square brackets belong to ElevenLabs. For Gemini write the direction into "
+                             "instruction and single sounds as <tags>")
         if len(request.instruction) > 1000:
             raise ValueError("Keep Gemini turn-level acting instruction at most 1000 characters")
         if not request.voice_id:
@@ -178,6 +218,8 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
         else:
             from .character_voices import voice_for_synthesis
             character_voice = voice_for_synthesis(root, request.voice_id)
+            if character_voice and not request.model:  # A Flash-Lite character stays on Flash-Lite.
+                model = character_voice.get("model", model)
         if not gemini_credential(root, settings)[0]:
             blockers.append("Set GEMINI_API_KEY, GOOGLE_API_KEY, or the configured Gemini key file")
         if request.max_credits is not None:
@@ -204,6 +246,7 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
                          if provider == "gemini" else
                          [f"{model} is removed by ElevenLabs on {RETIRING_MODELS[model]}"]
                          if model in RETIRING_MODELS else [],
-        "estimate_note": "Local estimate, not a server-side spending guarantee; inspect actual usage",
+        "estimate_note": "Local estimate at normal rates, not a server-side spending guarantee. A library voice "
+                         "with a rate above 1 costs that many times more; inspect actual usage",
         "ready": not blockers, "blockers": blockers,
     }

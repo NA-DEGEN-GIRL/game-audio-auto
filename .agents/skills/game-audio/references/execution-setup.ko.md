@@ -48,11 +48,11 @@ Linux에서는 사용 가능한 python3로 래퍼를 실행해도 된다.
 효과음·환경음·배경음악은 `hub-soundgen` 스킬로 만든다. 그 스킬의 문서대로 스킬을
 설치하고 Account Hub MCP를 연결한다. 이 경로에는 런타임 키가 필요 없으며,
 Hub를 실행한 컴퓨터에서 WAV를 가져온다.
-ElevenLabs(가사가 있는 노래의 기본, 또는 선택했을 때)는 인증된 도구 또는 .secrets/elevenlabs_api_key /
+음성과 가사가 있는 노래의 기본 제공자인 ElevenLabs는 인증된 도구 또는 .secrets/elevenlabs_api_key /
 ELEVENLABS_API_KEY를 이용하고 doctor --online으로 읽기 전용 확인을 한다.
 Windows의 경로 설정이나 .venv를 Linux로 그대로 복사하지 않는다.
-음성의 기본 제공자인 Gemini는 .secrets/gemini_api_key와 gemini-voices로
-별도 인증을 확인한다. [캐릭터 음성 안내](character-voices.md)를 참고한다.
+Gemini 음성은 쓸 때만 필요하며 .secrets/gemini_api_key와 gemini-voices로
+별도 인증을 확인한다. [Gemini 음성 안내](gemini-voices.md)를 참고한다.
 두 API 경로는 GPU나 내려받은 생성 모델이 필요 없다. 런타임에 로컬 생성 모델은 없다.
 
 승인된 키 전송은 기존 암호화 SSH/SCP 연결로 필요한 제공자의 키 파일만

@@ -76,7 +76,7 @@ def test_gemini_explicit_only_local_policy_budget_and_existing_default(tmp_path,
     assert selected["provider"] == "gemini" and selected["model"] == "gemini-3.8-flash-tts"
     assert selected["ready"] and selected["remote_calls"] == 1 and selected["transport"] == "api"
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-eleven-key")
-    assert plan(tmp_path, dialogue(provider="auto", instruction=""), Settings())["provider"] == "gemini"
+    assert plan(tmp_path, dialogue(provider="auto", voice_id="voice_hero"), Settings())["provider"] == "gemini"
     assert plan(tmp_path, dialogue(model="gemini-3.8-flash-lite-tts"), Settings())["ready"]
     with pytest.raises(ValueError, match="Only-local"):
         plan(tmp_path, dialogue(), Settings(mode="only_local"))
@@ -105,10 +105,10 @@ def test_explicit_gemini_does_not_read_an_unrelated_invalid_eleven_key(tmp_path,
     assert plan(tmp_path, dialogue(), Settings())["ready"]
 
 
-def test_acted_character_default_is_independent_of_eleven_access(tmp_path, monkeypatch):
+def test_a_gemini_character_without_a_named_provider_does_not_need_eleven_access(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("ELEVENLABS_API_KEY", "unrelated invalid value")
-    request = dialogue(provider="auto", dialogue_role="character")
+    request = dialogue(provider="auto", dialogue_role="character", voice_id="voice_hero")
     selected = plan(tmp_path, request, Settings())
     assert selected["ready"] and selected["provider"] == "gemini"
     assert selected["model"] == "gemini-3.8-flash-tts"
@@ -119,20 +119,30 @@ def test_acted_character_default_is_independent_of_eleven_access(tmp_path, monke
     assert any("GEMINI_API_KEY" in item for item in blocked["blockers"])
 
 
-def test_character_default_preserves_explicit_provider_and_local_policy(tmp_path, monkeypatch):
+def test_a_flash_lite_character_stays_on_flash_lite_unless_another_model_is_named(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    profile = {"voice_id": "voice_hero", "sha256": "a" * 64, "model": "gemini-3.8-flash-lite-tts"}
+    monkeypatch.setattr("game_audio.character_voices.voice_for_synthesis", lambda root, voice_id: dict(profile))
+    for provider in ("auto", "gemini"):
+        line = dialogue(provider=provider, voice_id="voice_hero")
+        assert plan(tmp_path, line, Settings())["model"] == "gemini-3.8-flash-lite-tts"
+    named = dialogue(voice_id="voice_hero", model="gemini-3.8-flash-tts")
+    assert plan(tmp_path, named, Settings())["model"] == "gemini-3.8-flash-tts"
+
+
+def test_a_named_provider_and_local_policy_hold_for_every_role(tmp_path, monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-eleven")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    request = dialogue(dialogue_role="character", provider="elevenlabs", instruction="", model="eleven_v4")
+    request = dialogue(dialogue_role="character", provider="elevenlabs", instruction="", model="eleven_v4",
+                       voice_id="5jojB5CKi8NRVDTBYUFc", prompt="[calm] 물러나세요.")
     selected = plan(tmp_path, request, Settings())
     assert selected["provider"] == "elevenlabs" and selected["model"] == "eleven_v4"
     assert selected["dialogue_processing"] == "none"
     with pytest.raises(ValueError, match="Only-local"):
         plan(tmp_path, dialogue(dialogue_role="character", provider="auto"), Settings(mode="only_local"))
     for role in ("unspecified", "narration", "character"):
-        selected = plan(tmp_path, dialogue(provider="auto", dialogue_role=role), Settings())
+        selected = plan(tmp_path, dialogue(provider="auto", dialogue_role=role, voice_id="voice_hero"), Settings())
         assert selected["provider"] == "gemini" and selected["model"] == "gemini-3.8-flash-tts"
-    with pytest.raises(ValueError, match="Set provider explicitly"):
-        plan(tmp_path, dialogue(provider="auto", dialogue_role="character", model="eleven_v3"), Settings())
     with pytest.raises(ValueError, match="Dialogue role"):
         GenerateRequest(name="hit", kind="sfx", prompt="impact", duration_seconds=1, dialogue_role="character")
 
@@ -327,6 +337,28 @@ def test_bound_voice_profile_change_blocks_unsubmitted_take(tmp_path, monkeypatc
     with pytest.raises(ValueError, match="voice profile changed"):
         generate_take(tmp_path, request, selected, tmp_path, Settings(), 1)
     assert not (tmp_path / "remote.json").exists()
+
+
+def test_moved_expiry_does_not_block_a_saved_take(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    profile = {"voice_id": "voice_hero", "sha256": "a" * 64, "expire_time": "2027-09-28T00:00:00Z"}
+    monkeypatch.setattr("game_audio.character_voices.voice_for_synthesis", lambda root, voice_id: dict(profile))
+    request = dialogue(voice_id="voice_hero")
+    selected = plan(tmp_path, request, Settings())
+    profile["expire_time"] = "2027-12-29T00:00:00Z"
+
+    class Client:
+        def __init__(self, *_):
+            pass
+
+        def generate(self, *_):
+            return "generated"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("game_audio.jobs.Gemini", Client)
+    assert generate_take(tmp_path, request, selected, tmp_path, Settings(), 1) == "generated"
 
 
 @pytest.mark.parametrize("crash", [KeyboardInterrupt, OSError])

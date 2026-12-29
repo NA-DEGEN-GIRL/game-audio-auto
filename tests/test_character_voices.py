@@ -16,7 +16,7 @@ from game_audio.storage import read_json, write_json
 
 
 def design():
-    return {"name": "gregory-v1", "display_name": "광란의 그레고리", "gender": "male",
+    return {"provider": "gemini", "name": "gregory-v1", "display_name": "광란의 그레고리", "gender": "male",
             "prompt": "An adult theatrical baritone with a dry texture and measured Korean diction."}
 
 
@@ -159,11 +159,14 @@ def test_changed_archive_rejected_for_reuse_and_synthesis(tmp_path, monkeypatch,
         voices.voice_for_synthesis(tmp_path, result["voice_id"])
 
 
-def test_expired_voice_stays_archived_but_cannot_synthesize(tmp_path, monkeypatch):
+@pytest.mark.parametrize("deleted", [True, False])
+def test_expired_voice_stays_archived_but_cannot_synthesize(tmp_path, monkeypatch, deleted):
     calls = []
 
     def handler(request):
-        calls.append(request)
+        calls.append(request.method)
+        if request.method == "GET" and deleted:
+            return httpx.Response(404, json={"error": "not found"})
         return httpx.Response(200, json=provider_response(expired=True))
 
     mock_api(tmp_path, monkeypatch, handler)
@@ -177,7 +180,63 @@ def test_expired_voice_stays_archived_but_cannot_synthesize(tmp_path, monkeypatc
                               prompt="다시 만났군.", voice_id=result["voice_id"])
     with pytest.raises(ValueError, match="expired"):
         plan(tmp_path, request, Settings())
-    assert len(calls) == 1
+    assert calls == ["POST", "GET", "GET"]
+
+
+def test_use_moves_the_expiry_so_an_old_date_is_checked_before_blocking(tmp_path, monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        return httpx.Response(200, json=provider_response(expired=request.method == "POST"))
+
+    mock_api(tmp_path, monkeypatch, handler)
+    created = voices.create_voice(tmp_path, design())
+    creation_record = (tmp_path / ".assets/voices/gregory-v1/manifest.json").read_bytes()
+    assert created["expired"] is True
+    current = voices.voice_for_synthesis(tmp_path, created["voice_id"])
+    assert current["expired"] is False and current["expire_time"] > created["expire_time"]
+    assert current["sha256"] == created["sha256"]
+    assert (tmp_path / ".assets/voices/gregory-v1/manifest.json").read_bytes() == creation_record
+    assert voices.show_voice(tmp_path, "gregory-v1") == current
+    assert voices.voice_for_synthesis(tmp_path, created["voice_id"]) == current
+    assert calls == ["POST", "GET"]  # Asked once; the new date is remembered.
+    assert voices.record_expiry(tmp_path, "voice_elsewhere", current["expire_time"]) is None
+
+
+def test_old_date_without_access_blocks_with_advice_instead_of_claiming_expiry(tmp_path, monkeypatch):
+    mock_api(tmp_path, monkeypatch, lambda request: httpx.Response(200, json=provider_response(expired=True)))
+    created = voices.create_voice(tmp_path, design())
+    monkeypatch.delenv("GEMINI_API_KEY")
+    with pytest.raises(ValueError, match="cannot be asked.*gemini-voice"):
+        voices.voice_for_synthesis(tmp_path, created["voice_id"])
+
+
+def test_remix_sends_the_base_voice_and_leaves_its_language_alone(tmp_path, monkeypatch):
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=provider_response())
+
+    mock_api(tmp_path, monkeypatch, handler)
+    spec = {"provider": "gemini", "name": "gregory-older", "display_name": "늙은 그레고리", "base_voice": "voice_base123",
+            "prompt": "Slightly older and rougher."}
+    planned = voices.plan_voice(tmp_path, spec)
+    assert (planned["operation"], planned["base_voice"]) == ("remix", "voice_base123")
+    result = voices.create_voice(tmp_path, spec)
+    assert sent == [{"store": True, "voice": {
+        "model": "gemini-3.8-flash-tts", "type": "prompted", "display_name": "늙은 그레고리",
+        "prompted": {"input": "Slightly older and rougher.", "base_voice": "voice_base123"}}}]
+    assert voices.show_voice(tmp_path, "gregory-older") == result
+    with pytest.raises(ValueError, match="different design"):
+        voices.create_voice(tmp_path, {**spec, "base_voice": "voice_other456"})
+
+
+def test_designs_saved_before_remixing_keep_their_hash(tmp_path):
+    spec = voices._spec(design())
+    assert "base_voice" not in spec and spec["language_code"] == "ko-KR"
+    assert set(spec) == {"name", "display_name", "prompt", "language_code", "gender", "model"}
 
 
 def test_prefixed_provider_model_is_normalized_and_original_preserved(tmp_path, monkeypatch):

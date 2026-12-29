@@ -22,7 +22,9 @@ Local layers can repair a missing transient, resonance or spatial tail without r
 
 Use the requested language and exact intended words. For Korean, check pronunciation of names, spacing-sensitive phrases, numbers, particles and natural sentence endings. Describe acting in the backend's supported controls; do not put explanatory prose into the spoken script accidentally.
 
-For new voices, start with Gemini and its default density finish; preserve an accepted provider/voice. See [character voices](character-voices.md). When ElevenLabs is selected, choose a voice from an observed account listing or a user-supplied existing ID. Keep character voice ID, model and relevant settings in the brief. Within ElevenLabs, use v3 for new dialogue and preserve an accepted character's model. A realistic NPC or narration can justify proposing a v4 audition, but does not authorize an automatic model switch. See [provider prompting](providers.md#speech-models). Do not assume every voice sounds equally convincing in every language, or that a longer acting direction improves character fit.
+Preserve an accepted voice with its provider and model. For a new one follow [voices with ElevenLabs v4](elevenlabs-voices.md): a designed voice for a named character, a native speaker from the library for the rest. Keep voice ID, model and relevant settings in the brief. Do not assume every voice sounds equally convincing in every language, or that a longer acting direction improves character fit.
+
+For shouting, panic and other extremes, follow [strong emotion](elevenlabs-voices.md#strong-emotion-and-shouting): settle the tone from the scene first, give one short direction, then check the tone and every word of several takes.
 
 Check consonants, breaths, pace, emotion and character continuity through actual listening. ASR can flag missing/wrong words; it cannot establish natural acting. Do not compress speech into an arbitrary duration without checking intelligibility. For animation timing, align the selected audio afterwards or use a supported alignment tool when needed; no lip-sync or phoneme timing is created by the basic TTS adapter.
 

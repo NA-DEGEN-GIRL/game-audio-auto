@@ -47,7 +47,7 @@ def test_prepare_is_persistent_and_keeps_exact_words_with_provider_controls(demo
     assert first["prompt"] == demo.COMMON_TEXT and first["voice_id"] is None
     assert paired["prompt"].endswith(demo.COMMON_TEXT) and paired["instruction"] == ""
     assert paired["voice_id"] == "observed-eleven-voice"
-    assert paired["model"] == "eleven_v3"
+    assert paired["model"] == "eleven_v4"
     with pytest.raises(ValueError, match="different comparison voice"):
         demo.prepare(tmp_path, directory, "another-voice")
     (directory / "gemini-neutral.json").write_text("{}", encoding="utf-8")

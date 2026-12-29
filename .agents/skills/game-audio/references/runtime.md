@@ -19,7 +19,7 @@ Install FFmpeg on PATH (or set `ffmpeg` in `audio-system.local.json`). Use `--ro
 | Command after `python -m game_audio.cli` | Effect |
 | --- | --- |
 | `doctor [--online]` | Local prerequisites; optional read-only account query |
-| `mode auto` / `mode only_local` | Allow remote providers, or block all of them |
+| `mode auto` / `mode only_local` | Allow remote generation, or block all of it; read-only queries such as `account` still run |
 | `key-status requested` / `declined` / `configured` | Record key setup state without handling a secret |
 | `plan request.json` | Validate generation and show provider, count, estimate and blockers; no submission |
 | `generate request.json --async` | Start the specified takes and return a job ID |
@@ -29,8 +29,10 @@ Install FFmpeg on PATH (or set `ffmpeg` in `audio-system.local.json`). Use `--ro
 | `job JOB_ID` | Inspect progress, outputs or failure |
 | `resume JOB_ID [--async]` | Continue the saved job without replacing its provider/request |
 | `account`, `voices [--page-token TOKEN]`, `history [--start-after ID]` | Read-only ElevenLabs queries |
-| `voice-plan design.json`, `voice-create design.json`, `voice-show NAME` | Plan/create/archive a Gemini character voice, or inspect its saved profile |
-| `gemini-voices [--page-token TOKEN]`, `gemini-voice ID`, `gemini-model [MODEL]` | Read-only Gemini voice/model queries; no audio generation |
+| `library-voices [--locale ko-KR] [--gender G] [--age A] [--use-case U] [--search TEXT] [--sort S] [--min-notice-days N] [--custom-rates] [--page N]` | Find [native speakers](elevenlabs-voices.md#find-a-voice-in-the-library) in the public ElevenLabs library; read-only |
+| `voice-plan design.json`, `voice-create design.json`, `voice-show NAME` | Design or remix a character voice, or inspect its saved record. `provider` is required: `elevenlabs` makes [three previews](elevenlabs-voices.md#design-a-voice), `gemini` creates [one voice](gemini-voices.md#design-once-direct-each-line) |
+| `voice-keep NAME --preview N` | Store the chosen ElevenLabs preview as a permanent voice; uses one voice slot of the account |
+| `gemini-voices [--page-token TOKEN]`, `gemini-voice ID`, `gemini-model [MODEL]` | Read-only Gemini voice/model queries; no audio generation. `gemini-voice` also saves the current expiry of a local character |
 | `recover-history JOB_ID --take 1 --history-id ID` | Recover an identified previous result, zero POSTs; then resume |
 | `analyze master.wav` | Numerical WAV/PCM inspection, no listening |
 | `audition a.wav b.wav --output preview.wav --repeat 3 --target-lufs -18` | Level-matched preview with A/B labels in adjacent JSON |
@@ -41,7 +43,7 @@ Install FFmpeg on PATH (or set `ffmpeg` in `audio-system.local.json`). Use `--ro
 
 ## Default route per kind
 
-With `provider: "auto"`, speech resolves to Gemini. Music with `instrumental: false` resolves to ElevenLabs. Effects, ambience and instrumental music resolve to `hub_soundgen` with transport `skill`: `plan` names the route, `generate` refuses with that message, and nothing is submitted. Make the sound with the `hub-soundgen` skill and [import](#import-and-local-editing) its WAV. The runtime itself generates only with `elevenlabs` and `gemini`; a `model` needs its `provider`. There is no local generator: `only_local` blocks every generation and leaves import, editing and review. Saved jobs keep their recorded selection, and finished files from the removed local models stay readable and editable.
+With `provider: "auto"`, speech resolves to ElevenLabs `eleven_v4`. Music with `instrumental: false` resolves to ElevenLabs. Effects, ambience and instrumental music resolve to `hub_soundgen` with transport `skill`: `plan` names the route, `generate` refuses with that message, and nothing is submitted. Make the sound with the `hub-soundgen` skill and [import](#import-and-local-editing) its WAV. The runtime itself generates only with `elevenlabs` and `gemini`; except for speech, a `model` needs its `provider`. There is no local generator: `only_local` blocks every generation and leaves import, editing and review. Saved jobs keep their recorded selection, and finished files from the removed local models stay readable and editable.
 
 ## Generation example: a named provider
 
@@ -64,17 +66,17 @@ Common generation fields: `name`, `kind` (`sfx|ambience|dialogue|music`), `promp
 
 Dialogue uses exact spoken `prompt`, `language`, and `voice_id` for ElevenLabs. Omit duration; speech controls actual length. Put musical tempo and key in the prompt; the `bpm`/`key` fields are rejected for ElevenLabs. Seeds are best-effort controls only where sent, not a guarantee of cross-provider reproducibility.
 
-For speech, [character-voices.md](character-voices.md) provides voice design and synthesis requests. `provider: "gemini"` uses a separate key, exact spoken `prompt`, persistent `voice_id` and short acting `instruction`; it does not change music routing. `dialogue_processing` accepts `auto` (default), `none` or `density`. Auto selects density only for Gemini dialogue; other providers remain unprocessed. Set `none` for an untouched delivery or `density` for an explicitly requested density finish on another dialogue provider. The generation's original `revision` remains preserved; use the job's `delivery_revisions` for finished deliveries and `finishing_jobs` for their local processing jobs. Do not mistake the preserved generation revision for the selected finished delivery.
+[elevenlabs-voices.md](elevenlabs-voices.md) holds the voice and dialogue requests for the default route, including `[tags]` and `stability`. `provider: "gemini"` uses a separate key, a persistent `voice_id` and a short acting `instruction`; see [gemini-voices.md](gemini-voices.md). `dialogue_processing` accepts `auto` (default), `none` or `density`. Auto selects density only for Gemini dialogue; other providers remain unprocessed. Set `none` for an untouched delivery or `density` for an explicitly requested density finish on another dialogue provider. The generation's original `revision` remains preserved; use the job's `delivery_revisions` for finished deliveries and `finishing_jobs` for their local processing jobs. Do not mistake the preserved generation revision for the selected finished delivery.
 
 ## Dialogue routing
 
-With `provider: "auto"`, every `dialogue_role` selects `gemini-3.8-flash-tts`, independently of any ElevenLabs key. A missing Gemini key is a blocker, not a provider fallback. Set `dialogue_role` to `character` or `narration` to record the intended use.
+With `provider: "auto"`, every `dialogue_role` selects `eleven_v4`. A missing ElevenLabs key is a blocker, not a provider fallback. Set `dialogue_role` to `character` or `narration` to record the intended use. A request with a `gemini-…` model, or without a model but with a stored Gemini voice (`voice_…`), goes to Gemini, so an existing character does not change its voice. An ID that fits neither provider is refused until `provider` is written, and so is a voice of one provider with the other.
 
-Explicit provider and established character choices take precedence. Write their provider/model/voice together; an auto request naming a non-Gemini voice model is rejected for clarification in the spec. Existing saved jobs retain their saved selection and are never re-routed by this field.
+Explicit provider and established character choices take precedence. Write their provider, model and voice together. Set `model` to `eleven_v4_turbo` for low latency or `eleven_v3` for a character accepted on it. Saved jobs keep their recorded selection and are never re-routed. The same guarded endpoint and private key apply to all ElevenLabs speech; see [the models](providers.md#speech-models).
 
 ## ElevenLabs BGM v2.5
 
-Use this route when ElevenLabs music is chosen and the plugin lacks v2.5. Save a request such as `.work/bgm-v2_5.json`, adapting the musical brief and duration to the actual task:
+Use this route when ElevenLabs music is chosen. Save a request such as `.work/bgm-v2_5.json`, adapting the musical brief and duration to the actual task:
 
 ```json
 {
@@ -149,10 +151,6 @@ Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind th
 Optional edit fields: `source_sha256`, `parent_revision`, `fade_in_seconds`, `fade_out_seconds`, `notes`, `playback`. The parent is inferred only from an actual matching manifest take. If supplied, `parent_revision` must match it. Omitting playback preserves the parent settings. Timing edits clear an inherited sync anchor for rechecking; a crossfade implies loop intent unless playback was explicitly supplied.
 
 Loop crossfade rotates the start past the overlap and shortens the result by that overlap duration. It is useful for steady ambience; it does not find musical beats or promise seamless rhythm. Other authoring (layer mixing, custom EQ, denoising, precise beat editing) can use trusted local tools/FFmpeg with explicit source files, recorded operations and a new imported result. Those are not implicit CLI flags.
-
-## ElevenLabs dialogue models
-
-Set `provider: "elevenlabs"` to use ElevenLabs for speech; it defaults to `eleven_v3`. Set `model` to `eleven_v4` for an explicit v4 request or an established v4 character, or `eleven_v4_turbo` for an explicit low-latency choice. A realistic-NPC brief does not automatically override the default. Use an observed `voice_id` and put supported audio tags in `prompt`; do not send acting direction through `instruction` (that field belongs to Gemini). Saved requests retain their model. The same guarded TTS endpoint and private key apply; see [current model guidance](providers.md#speech-models).
 
 ## Dialogue density finishing
 

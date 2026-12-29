@@ -1,6 +1,6 @@
 # Generation retries and recovery
 
-Audio generation requests cover bounded recovery from transient service errors. Do not ask again merely because the first request returned HTTP 500. The Gemini and ElevenLabs runtime adapters default to **two retries after the initial attempt** (`max_retries: 2`, three attempts total per take). Set `0` when retries are unwanted; the validated range is 0–5. This applies to synthesis, not separate creation of a persistent character voice. Sounds from `hub-soundgen` follow that skill's own recovery instead: look the job up, never resubmit it.
+Audio generation requests cover bounded recovery from transient service errors. Do not ask again merely because the first request returned HTTP 500. The Gemini and ElevenLabs runtime adapters default to **two retries after the initial attempt** (`max_retries: 2`, three attempts total per take). Set `0` when retries are unwanted; the validated range is 0–5. This applies to synthesis, not to creating or keeping a [character voice](elevenlabs-voices.md#design-a-voice): those are sent once, and even HTTP 500 counts as unclear. Sounds from `hub-soundgen` follow that skill's own recovery instead: look the job up, never resubmit it.
 
 | Result | Action |
 | --- | --- |

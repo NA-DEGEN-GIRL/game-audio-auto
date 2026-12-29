@@ -176,9 +176,9 @@ def test_music_v25_rejection_never_downgrades_or_reposts(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("model", [None, "eleven_v4", "eleven_v4_turbo", "eleven_v3"])
-def test_dialogue_v3_default_and_explicit_models_reach_api(tmp_path, monkeypatch, model):
+def test_dialogue_v4_default_and_explicit_models_reach_api(tmp_path, monkeypatch, model):
     calls = []
-    expected = model or "eleven_v3"
+    expected = model or "eleven_v4"
     dialogue = GenerateRequest(name="boss-dialogue", kind="dialogue", provider="elevenlabs", model=model,
                                voice_id="observed-voice", prompt="[angry] 물러서라.", language="ko")
 
@@ -201,6 +201,86 @@ def test_dialogue_v3_default_and_explicit_models_reach_api(tmp_path, monkeypatch
         assert len(calls) == 1
     finally:
         client.close()
+
+
+def test_stability_is_sent_only_when_set_and_only_for_elevenlabs_speech(tmp_path, monkeypatch):
+    spec = {"name": "shout", "kind": "dialogue", "provider": "elevenlabs", "voice_id": "observed", "prompt": "물러나!"}
+    sent = []
+
+    def handler(req):
+        sent.append(json.loads(req.content))
+        return httpx.Response(200, content=b"speech")
+
+    client = make_client(tmp_path, monkeypatch, handler)
+    try:
+        shout = GenerateRequest(**spec, stability=0)
+        client.generate(shout, plan(tmp_path, shout, Settings()), tmp_path, "mp3_44100_128")
+    finally:
+        client.close()
+    assert sent[0]["voice_settings"] == {"stability": 0}
+    for wrong in ({"provider": "gemini"}, {"kind": "sfx", "voice_id": None, "duration_seconds": 1}):
+        with pytest.raises(ValueError, match="Stability"):
+            GenerateRequest(**{**spec, **wrong}, stability=0)
+
+
+def test_library_search_reads_on_until_it_has_native_speakers(tmp_path, monkeypatch):
+    pages = []
+
+    def handler(req):
+        assert req.method == "GET" and req.url.path == "/v1/shared-voices"
+        params = dict(req.url.params)
+        pages.append(params.pop("page"))
+        assert params == {"page_size": "100", "locale": "ko-KR", "include_custom_rates": "false", "gender": "male"}
+        rows = [{"voice_id": "en" + pages[-1], "locale": "en-US"}]  # Supports Korean, is not a native speaker.
+        if pages[-1] == "1":
+            rows.append({"voice_id": "v1", "name": "Hero", "locale": "ko-KR", "public_owner_id": "private-owner",
+                         "notice_period": 730, "rate": 1.0})
+        return httpx.Response(200, json={"has_more": pages[-1] != "2", "total_count": 10550, "voices": rows})
+
+    monkeypatch.setattr("game_audio.elevenlabs.time.sleep", lambda seconds: None)
+
+    client = make_client(tmp_path, monkeypatch, handler)
+    try:
+        found = client.library("ko-KR", gender="male", age=None)
+    finally:
+        client.close()
+    assert pages == ["0", "1", "2"] and found["next_page"] is None
+    assert [v["voice_id"] for v in found["voices"]] == ["v1"] and found["voices"][0]["notice_period"] == 730
+    assert "public_owner_id" not in found["voices"][0]
+
+
+def test_unnamed_speech_uses_v4_and_an_existing_gemini_voice_stays_with_gemini(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-only-key")
+    line = {"name": "line", "kind": "dialogue", "prompt": "[whispers] 조용히 따라와."}
+
+    def planned(**changes):
+        return plan(tmp_path, GenerateRequest(**{**line, **changes}), Settings())
+
+    native = "5jojB5CKi8NRVDTBYUFc"
+    result = planned(voice_id=native, stability=0.3, dialogue_role="narration")
+    assert result["ready"] and (result["provider"], result["model"]) == ("elevenlabs", "eleven_v4")
+    assert planned(voice_id=native, model="eleven_v3")["model"] == "eleven_v3"
+    assert not planned()["ready"] and "voice-create" in planned()["blockers"][0]
+    spoken = {"prompt": "조용히 따라와."}
+    for gemini in ({"voice_id": "voice_71plqfu8c850"}, {"voice_id": "Kore", "provider": "gemini"},
+                   {"model": "gemini-3.8-flash-tts"}):
+        assert planned(**spoken, **gemini)["provider"] == "gemini"
+    for unclear in ("Kore", "smith-v1", "REPLACE_WITH_VOICE_ID", native[:-1]):
+        for model in (None, "eleven_v4"):
+            with pytest.raises(ValueError, match="whose voice"):
+                planned(voice_id=unclear, model=model)
+    assert planned(voice_id=native, model="eleven_v4_turbo")["estimated_credits"] == 10
+    for changes, message in (({"instruction": "angry"}, r"\[tag\]"), ({"prompt": "<shout> 물러나!"}, "square brackets"),
+                             ({"provider": "elevenlabs", "voice_id": "voice_71plqfu8c850"}, "belongs to gemini"),
+                             ({"provider": "gemini"}, "belongs to elevenlabs"), ({"language": "ko-KR"}, "region"),
+                             ({"provider": "gemini", "voice_id": "voice_71plqfu8c850"}, "belong to ElevenLabs")):
+        with pytest.raises(ValueError, match=message):
+            planned(**{"voice_id": native, **changes})
+    assert planned(voice_id=native, model="eleven_multilingual_v2", prompt='하나 <break time="1s"/> 둘')["ready"]
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    missing = planned(voice_id=native)
+    assert missing["provider"] == "elevenlabs" and not missing["ready"]
 
 
 def test_v4_rejection_keeps_selected_model_and_does_not_retry(tmp_path, monkeypatch):

@@ -1,6 +1,6 @@
 ---
 name: game-audio
-description: Create, edit and review game audio such as effects, ambience, background music, songs with lyrics, character voices, variations, loops and animation cues, or explain the options. Defaults are hub-soundgen for effects, ambience and instrumental music, ElevenLabs Music for songs and Gemini for voices. The user can name ElevenLabs for any of them, or leave the choice to the agent. Accepted voices are kept.
+description: Create, edit and review game audio such as effects, ambience, background music, songs with lyrics, character voices, variations, loops and animation cues, or explain the options. Defaults are hub-soundgen for effects, ambience and instrumental music, and ElevenLabs for voices (Eleven v4) and songs. Designs a separate voice per character. The user can name ElevenLabs for any sound or Gemini for voices, or leave the choice to the agent. Accepted voices are kept.
 ---
 
 # Game Audio
@@ -25,7 +25,7 @@ Use one coherent sound brief across a related set. Short action cues usually nee
 | Ambience | `hub-soundgen` | ElevenLabs Sound Effects v3 with loop intent |
 | Instrumental background music | `hub-soundgen` | ElevenLabs Music v2.5 |
 | Songs with sung lyrics | ElevenLabs Music v2.5 | None: `hub-soundgen` does not sing |
-| Any spoken words: characters, NPCs, bosses, narration | Gemini 3.8 Flash TTS with density finishing (밀도 강화) | ElevenLabs Eleven v3, or v4 by name |
+| Any spoken words: characters, NPCs, bosses, narration | ElevenLabs Eleven v4 | Gemini 3.8 Flash TTS with density finishing (밀도 강화) |
 
 How the user put it decides how far you may choose:
 
@@ -34,21 +34,21 @@ How the user put it decides how far you may choose:
 | Names a tool, model or voice | It is binding for the sounds it was said about and only those: “ElevenLabs로 배경음” leaves the effects on their default. If it cannot make them, say so; do not replace it. |
 | Says nothing about tools | Use the default at once, without asking. If it cannot make the sound, say why and name the tool that can; do not switch on your own. |
 | Leaves it to you (“알아서 해줘”, “네가 골라”) | [Choose yourself](#when-the-choice-is-yours), sound by sound, from both columns. The default has no priority, nothing has to fail first, and you need not ask. Say in one line what you used and why. |
-| Wants local models only | None is offered. Say so and do not install one. Importing and editing existing audio still works; `only_local` blocks every remote route, `hub-soundgen` and plugins included. |
+| Wants local models only | None is offered. Say so and do not install one. Importing and editing existing audio still works; `only_local` blocks all remote generation, `hub-soundgen` and plugins included; do not run online lookups either. |
 | Has already accepted a voice or sound | Keep its provider, model and voice, whatever the current default is. |
 
 A refusal, a blocked prompt or an unknown outcome is never a reason to send the same sound to another tool. Split a mixed request, such as a boss with a line, a hit and music, by the table and keep one brief across the parts.
 
 ### When the choice is yours
 
-Pick what suits each sound. There is no measured quality ranking between these tools, so do not claim one.
+Pick what suits each sound. There is no general quality ranking between these tools, so do not claim one; for speech see [when Gemini is the better choice](references/elevenlabs-voices.md#when-gemini-is-the-better-choice).
 
 - **Company:** a sound that joins an existing set, theme or character usually belongs with the tool that made the others.
 - **Length and shape:** `hub-soundgen` makes up to 180 seconds and can place events in timed sections. ElevenLabs effects run 0.5–30 seconds from at most 450 characters and can be requested as a loop. ElevenLabs Music runs 3–600 seconds.
 - **Feedback:** what the user liked or rejected for this kind of sound counts more than a general preference.
-- **Cost:** `hub-soundgen` uses the connected OpenAI login's allowance, ElevenLabs its own credits. When both fit equally well, save the credits.
+- **Cost:** `hub-soundgen` uses the connected OpenAI login's allowance, ElevenLabs its own credits. When both fit equally well, save the credits. For speech, Gemini has the lower list price.
 
-A finished take that misses the brief may be remade once with the other tool. Keep to the requested number of delivered sounds, and add no subscription or unrequested variants.
+A finished take that misses the brief may be remade once with the other tool, except a character's lines, which stay with the character's voice. Keep to the requested number of delivered sounds, and add no subscription or unrequested variants.
 
 ### Effects, ambience and instrumental music: hub-soundgen
 
@@ -63,19 +63,29 @@ Check two things as soon as a file arrives:
 
 ### Songs with lyrics: ElevenLabs Music
 
-A request for a song needs no provider name: `kind: "music"` with `instrumental: false` selects `music_v2_5`. Write the user's lyrics into the prompt word for word. If they gave none, write short lyrics that fit the scene, language and length, and show them with the result. Read [songs with lyrics](references/music.md#songs-with-lyrics) for the prompt and for checking what was actually sung. Mention that it used ElevenLabs credits. Without a key, name that as the blocker; do not deliver an instrumental instead.
+A request for a song needs no provider name: `kind: "music"` with `instrumental: false` selects `music_v2_5`. Write the user's lyrics into the prompt word for word. If they gave none, write short lyrics that fit the scene, language and length, and show them with the result. Read [songs with lyrics](references/music.md#songs-with-lyrics) for the prompt and for checking what was actually sung, and [ElevenLabs access](#elevenlabs-access) for the route. Mention that it used ElevenLabs credits. Without a key, name that as the blocker; do not deliver an instrumental instead.
 
-### Voices: Gemini
+### Voices: ElevenLabs v4
 
-Use `kind: "dialogue"` with `provider: "auto"`, or name `gemini` and `gemini-3.8-flash-tts`. `dialogue_role` (`character`, `narration`) records the use and no longer changes the provider. Keep the native source; unprocessed or other finishing stays available. A missing Gemini key calls for its setup, not another voice. Read [character-voices.md](references/character-voices.md) for setup, voice design, acting, finishing and archival.
+Read [elevenlabs-voices.md](references/elevenlabs-voices.md) before the first line. Use `kind: "dialogue"`; for new speech `provider: "auto"` selects `eleven_v4`. For a character write its provider, model and `voice_id` together. Set `language` when the line is not Korean, since it defaults to `ko`. In short:
 
-Use natural conversational pacing unless the scene calls for a deliberate slowdown. Menace or vocal weight alone does not require slow delivery. Keep acting directions short; choose their language from accepted character/project results. Shape the performed outburst first; add room reverb or other dramatic effects as a separate edit when needed, preserving the source.
+1. **Voice first.** Keep an accepted one. Give each named character its own designed voice (`voice-create`, listen to the previews, `voice-keep`); take a native speaker from `library-voices` for passers-by and narration. If nobody can listen to the previews, let the user choose before `voice-keep`. Never use an English speaker for a Korean line because it happens to be in the account.
+2. **Tone second.** Work out who hears the line, from how far, and what the speaker is doing at that moment. A clear, loud take in the wrong tone is still wrong. For shouting, panic or crying, with either provider, read [strong emotion](references/elevenlabs-voices.md#strong-emotion-and-shouting).
+3. **Directions are English `[tags]` inside `prompt`** that say what the voice does, before the words they apply to: `[whispering, amused] …`. Keep them short, use a natural pace unless the scene asks for less, and leave `instruction` empty.
+4. **Takes.** One for calm lines, three in total for a shouted or otherwise key emotional one. Check every word, deliver one and say it was chosen from three. If nobody can listen, deliver all three as unreviewed for the user to choose. A limit the user sets on takes or credits wins.
+5. **Script.** Speak the user's words exactly. If they gave none, write short lines that fit and show them with the result.
 
-### ElevenLabs, by name or by your choice
+`dialogue_role` (`character`, `narration`) records the use and does not change the provider. Make the performance first; add reverb or other effects as a separate edit. A missing key calls for its setup, not another tool. For the choice between plugin and runtime see [ElevenLabs access](#elevenlabs-access).
 
-Read [providers.md](references/providers.md) for access, models and limits. Name the provider in the request: `eleven_text_to_sound_v3` for effects and ambience, `music_v2_5` for music, `eleven_v3` for speech. `eleven_v4` needs an explicit request or an accepted v4 character; `eleven_v4_turbo` is a latency choice. ElevenLabs speech does not inherit Gemini's density finish.
+**Gemini**, by name, for a character that already has a Gemini voice, or by your choice: set `provider: "gemini"` and follow [gemini-voices.md](references/gemini-voices.md). Its directions go into `instruction` and `<tags>`, and its default finish is density.
 
-Background music by name works the same way: “ElevenLabs로 배경음악” selects `music_v2_5` with `instrumental: true`. Prefer a callable, authenticated ElevenLabs plugin tool that supports the selected model and saving its output; otherwise the bundled runtime makes tracked calls to the same official API with a private key. Discover the actual tools; never invent a tool name or assume an installed plugin is authenticated. If neither is available, ask once for a private local key file, recording `key-status requested`, and never ask for the secret in chat. Do not downgrade a model to fit an old plugin. For music, see [music.md](references/music.md) for use evidence and review.
+### ElevenLabs for other sounds, by name or by your choice
+
+Name the provider in the request: `eleven_text_to_sound_v3` for effects and ambience, `music_v2_5` for music. “ElevenLabs로 배경음악” selects `music_v2_5` with `instrumental: true`; see [music.md](references/music.md) for use evidence and review.
+
+### ElevenLabs access
+
+This applies to speech, songs and every other ElevenLabs sound; models and limits are in [providers.md](references/providers.md). With a private key in place use the bundled runtime: it records every request, keeps to a credit limit, resumes interrupted jobs and knows the character voices. Use a callable, authenticated ElevenLabs plugin tool when there is no key, or for something the runtime cannot do, if it supports the selected model and saving its output; then `import` the file. Discover the actual tools; never invent a tool name or assume an installed plugin is authenticated. If neither is available, ask once for a private local key file, recording `key-status requested`, and never ask for the secret in chat. Do not downgrade a model to fit an old plugin.
 
 ## Execute and preserve
 
@@ -83,8 +93,8 @@ The skill is linked to a shared runtime. Resolve this skill's real path; `script
 
 For first-time installation or work across Windows and SSH/Linux, read [execution and setup](references/execution-setup.md). Use the same wrapper with `--execution local` or `--execution windows`; inspect the chosen host's doctor/plan and keep that execution host with all job/asset IDs. A registered native runtime is preferred by auto; otherwise the existing SSH-to-Windows bridge remains available. Ask only for missing setup information, never API secrets in chat. For Windows execution from SSH, read [Windows bridge routing](references/windows-bridge.md), upload inputs and rewrite embedded paths before submission.
 
-1. Prepare a bounded request. Match variants to the requested set; the CLI defaults to one take and `max_retries: 2` for transient HTTP generation failures. This covers recovery of the requested take, not extra creative variants. Local edits need no new generation.
-2. Generate through one chosen transport, or import supplied, plugin or Hub audio; never generate again just to put a file in the library. Save provider/model, request IDs, raw codec and prompt/settings. For explicit HTTP 500/502/503/504 or temporary 429 from the runtime's own adapters, wait and retry the same failed take within its cumulative limit instead of stopping after the first error. Keep the same job, voice, prompt, model and host. Lost responses/timeouts without a confirmed HTTP error require reconciliation; reuse saved output before another POST. Follow [retries and recovery](references/retries.md), including budgets and permanent-error stops.
+1. Prepare a bounded request. Match variants to the requested set; the CLI defaults to one take and `max_retries: 2` for transient HTTP generation failures. This covers recovery of the requested take, not extra creative variants; the three takes of a key emotional line are the only exception. Local edits need no new generation.
+2. Generate through one chosen transport, or import supplied, plugin or Hub audio; never generate again just to put a file in the library. Save provider/model, request IDs, raw codec and prompt/settings. For explicit HTTP 500/502/503/504 or temporary 429 from the runtime's own adapters, wait and retry the same failed take within its cumulative limit instead of stopping after the first error. Keep the same job, voice, prompt, model and host. Creating or keeping a character voice is never retried this way; follow `voice-show`. Lost responses/timeouts without a confirmed HTTP error require reconciliation; reuse saved output before another POST. Follow [retries and recovery](references/retries.md), including budgets and permanent-error stops.
 3. Use local trim, gain, fades, layer authoring or loop editing to fit the gameplay event. Preserve sources and create a new revision for changes. Edit from the WAV, never from its OGG copy. Conversion to 48 kHz WAV does not recover quality discarded by a compressed source.
 4. Inspect measurements and **actually listen** when audio perception is available. Review repetitions and the relevant in-game context. Repair the observed problem and recheck the affected result. See [sound-design.md](references/sound-design.md) and [review-integration.md](references/review-integration.md).
 5. Every delivered take comes as `master.wav` and `master.ogg`. Put the one that suits the target into the game ([WAV or OGG](references/review-integration.md#wav-or-ogg)); deliver both when the target is unknown.

@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -9,6 +10,7 @@ from .remote_retries import begin_attempt, error_code, finish_attempt, retryable
 from .storage import digest, now, read_json, write_json
 
 API = "https://api.elevenlabs.io"
+LIBRARY_PAGES = 6
 
 
 class UnknownSubmission(RuntimeError):
@@ -37,7 +39,8 @@ class ElevenLabs:
     def account(self):
         data = self.get("/v1/user/subscription")
         # Intentionally exclude invoices, payment details and account identity.
-        fields = ("tier", "status", "character_count", "character_limit", "next_character_count_reset_unix")
+        fields = ("tier", "status", "character_count", "character_limit", "next_character_count_reset_unix",
+                  "voice_slots_used", "voice_limit")
         result = {key: data.get(key) for key in fields}
         used, limit = data.get("character_count"), data.get("character_limit")
         result["credits_remaining"] = max(0, limit - used) if isinstance(used, int) and isinstance(limit, int) else None
@@ -51,6 +54,26 @@ class ElevenLabs:
         return {"voices": [{k: v.get(k) for k in ("voice_id", "name", "category", "labels")}
                             for v in data.get("voices", [])],
                 "has_more": data.get("has_more", False), "next_page_token": data.get("next_page_token")}
+
+    def library(self, locale, first_page=0, custom_rates=False, **filters):
+        """Native speakers in the public voice library.
+
+        The service also returns foreign voices that merely support the language, mixed in as soon as a filter is
+        set, and counts them in its total. Read several pages and keep only the speakers of this locale.
+        """
+        params = {"page_size": 100, "locale": locale, "include_custom_rates": custom_rates,
+                  **{key: value for key, value in filters.items() if value}}
+        fields = ("voice_id", "name", "category", "locale", "accent", "gender", "age", "descriptive", "use_case",
+                  "description", "preview_url", "notice_period", "rate", "usage_character_count_1y")
+        voices, more = [], True
+        for page in range(first_page, first_page + LIBRARY_PAGES):
+            data = self.get("/v1/shared-voices", {**params, "page": page})
+            voices += [{k: v.get(k) for k in fields} for v in data.get("voices", []) if v.get("locale") == locale]
+            more = data.get("has_more", False)
+            if not more or len(voices) >= 100:
+                break
+            time.sleep(1)  # Faster paging was answered with HTTP 429.
+        return {"voices": voices, "next_page": page + 1 if more else None}
 
     def history(self, start_after=None):
         params = {"page_size": 30}
@@ -86,6 +109,8 @@ class ElevenLabs:
             body = {"text": request.prompt, "model_id": model, "seed": request.seed}
             if model != "eleven_multilingual_v2":
                 body["language_code"] = request.language
+            if request.stability is not None:
+                body["voice_settings"] = {"stability": request.stability}
         else:
             endpoint = "/v1/music"
             body = {"prompt": request.prompt, "model_id": model,
