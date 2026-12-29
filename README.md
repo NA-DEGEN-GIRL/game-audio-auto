@@ -12,6 +12,7 @@
 | 가사가 있는 노래 | 기본은 ElevenLabs Music v2.5. 가사를 받거나 LLM이 씀. [만드는 법](.agents/skills/game-audio/references/music.md#songs-with-lyrics) |
 | ElevenLabs | 노래 말고도 이름을 말하면 사용. 효과음 Sound Effects v3, 배경음악 Music v2.5, 음성 Eleven v3(v4는 직접 지정) |
 | “알아서 해줘” | 소리마다 LLM이 도구를 직접 고르고 이유를 알림. [선택 규칙](.agents/skills/game-audio/SKILL.md#choose-the-tool) |
+| 파일 형식 | 항상 WAV와 OGG를 함께 만듦. WAV는 원본·편집용, OGG는 용량이 중요한 게임용. [대상별 선택](.agents/skills/game-audio/references/review-integration.md#wav-or-ogg) |
 | 공통 후처리 | 원본 보관, WAV 변환, 트림·게인·페이드·루프 편집, 대사 밀도 강화, 반복 청취 파일 |
 | 기록 | 작업 ID, 원본/결과 해시, 제공자·모델, 편집 이력, 별도 청취·반복·통합 검수 |
 
@@ -44,7 +45,7 @@
 [검토] 수치 측정 + 들을 수 있으면 직접 청취
  │
  ├─ 어색함 ─────────────────── 편집으로 고치거나 ↩ 요청한 범위 안에서 다시 만듦
- └─ 합격 ───────────────────── WAV와 재생 정보 전달
+ └─ 합격 ───────────────────── WAV + OGG와 재생 정보 전달
 ```
 
 **로컬 생성 모델은 없습니다.** ACE-Step, Stable Audio, Qwen은 실제로 쓰이지 않아 뺐습니다. 전에 만든 음원은 그대로 읽고 편집할 수 있습니다. 나중에 쓸 만한 모델이 나오면 이 런타임에 설치하지 않고, 3D 모델 생성처럼 ComfyUI 서버에 올려 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge)로 부르는 것을 원칙으로 합니다.

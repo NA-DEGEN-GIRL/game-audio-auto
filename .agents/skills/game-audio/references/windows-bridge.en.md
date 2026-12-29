@@ -105,7 +105,7 @@ Omit `--connection` and the client uses its own discovery: `$CODEX_WORKSPACE_SKI
 
 ## Review after fetching
 
-Fetch deliverables with their sidecars before judging them: the take WAV plus `analysis.json`, `review.json` and the revision `manifest.json`, and the provider receipt with any original codec file. `fetch` verifies SHA-256, so hash-bound checks and recorded reviews still apply to the local copies.
+Fetch deliverables with their sidecars before judging them: the take WAV, its OGG copy if the game ships it, plus `analysis.json`, `review.json` and the revision `manifest.json`, and the provider receipt with any original codec file. `fetch` verifies SHA-256, so hash-bound checks and recorded reviews still apply to the local copies.
 
 Do not re-encode or edit a fetched WAV and then claim the original review. Listening evidence comes only from an actual listener or an audio-capable tool, and numerical analysis is not listening. If listening is unavailable, leave `listening: unreviewed` and deliver a playable preview.
 

@@ -10,6 +10,8 @@ import soundfile as sf
 from .models import EditRequest, Export
 from .storage import digest, write_json
 
+OGG_QUALITY = 6  # Vorbis scale; about 180 kbps for full stereo music, much less for short effects.
+
 
 def run_ffmpeg(arguments, executable=None):
     binary = executable or shutil.which("ffmpeg")
@@ -72,6 +74,20 @@ def export_audio(source: Path, output: Path, export: Export, ffmpeg=None):
     sf.write(output, data, sr, subtype=export.subtype)
     intermediate.unlink()
     return measure(output)
+
+
+def export_ogg(master: Path, output: Path, ffmpeg=None):
+    """Write the compressed copy that games can ship; the WAV stays the master for every later edit."""
+    run_ffmpeg(["-y", "-i", str(master), "-map_metadata", "-1", "-c:a", "libvorbis",
+                "-q:a", str(OGG_QUALITY), str(output)], ffmpeg)
+    original = sf.info(master)
+    data, sr = sf.read(output, dtype="float32", always_2d=True)
+    # Loops and synced cues depend on an identical length.
+    if (len(data), sr, data.shape[1]) != (original.frames, original.samplerate, original.channels):
+        raise ValueError("OGG copy differs from the WAV master in length, sample rate or channels")
+    peak = float(np.max(np.abs(data)))
+    return {"codec": "vorbis", "quality": OGG_QUALITY, "bytes": output.stat().st_size, "frames": len(data),
+            "decoded_peak_dbfs": 20 * math.log10(peak) if peak else None}
 
 
 def process_edit(source: Path, output: Path, request: EditRequest, ffmpeg=None):

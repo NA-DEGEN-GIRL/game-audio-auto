@@ -66,6 +66,7 @@ def test_default_generation_creates_immutable_density_child_and_keeps_raw(tmp_pa
     assert child["parent"]["revision"] == str(raw_revision)
     assert child["parent"]["manifest_sha256"] == digest(raw_revision / "manifest.json")
     assert child["source"]["sha256"] == raw_manifest["takes"][0]["sha256"]
+    assert "ogg" not in raw_manifest["takes"][0] and child["takes"][0]["ogg"]["file"] == "take-001/master.ogg"
     assert digest(raw_revision / "take-001/provider.wav") == original_hash == digest(fixture_audio)
     take = child["takes"][0]
     analysis = take["analysis"]

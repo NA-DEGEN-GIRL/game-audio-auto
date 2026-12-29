@@ -23,7 +23,24 @@ The `review` command stores `audio_sha256`, statuses, method, listened ranges, e
 
 Use the manifest's `playback` fields for the selected intent, 2D/3D placement, variation no-repeat, pitch/gain ranges, max voices, cooldown, sync anchor and notes. Defaults are neutral starting values. These are suggestions until an actual engine adapter implements them. No engine is chosen for an unknown target.
 
-For requested integration, inspect the project's real events, mixer buses, import settings, asset conventions and target platforms. Preserve working project conventions. Register/trigger the new audio and verify the affected scene or operation. A WAV copying successfully does not establish playback correctness. Choose export sample rate, channel layout and runtime compression from the project's needs.
+For requested integration, inspect the project's real events, mixer buses, import settings, asset conventions and target platforms. Preserve working project conventions. Register/trigger the new audio and verify the affected scene or operation. A file copying successfully does not establish playback correctness. Choose export sample rate, channel layout and runtime compression from the project's needs.
+
+## WAV or OGG
+
+Each delivered take has both, with the same length, sample rate and channels. `master.wav` is the master for every later edit; `master.ogg` (Vorbis, quality 6) is the small copy for builds that ship files as they are. The project's existing convention comes first. Otherwise:
+
+| Target | Put into the project |
+| --- | --- |
+| Unity, Unreal | WAV. The engine compresses it for the build |
+| Godot | WAV for short, frequent effects; OGG for music, ambience and long lines |
+| Web, or anything that ships files unchanged | OGG |
+| Unknown | Both, saying which is for what |
+
+- **Loops:** use the WAV or the OGG. MP3 can add silence at the ends and break the join.
+- **Older iPhones:** Safari on iOS plays OGG from 18.4 (caniuse, checked 2026-12-29). If the game must run on earlier versions, make an AAC copy from the WAV as well. AAC can also add silence at the ends, so check loops again in that format.
+- **No OGG in the take:** the job lists a warning and the WAV is still complete; FFmpeg needs `libvorbis`. Revisions made before 2026-12-29 have only the WAV; an `edit` with nothing but `name` and `source` gives a new revision with both.
+
+A review belongs to the WAV's hash. The equal length is checked on export; how the compressed copy sounds is not, so listen to it when the OGG is what ships.
 
 ## 3D animation cues
 

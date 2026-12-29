@@ -9,7 +9,7 @@ from pathlib import Path
 import psutil
 from filelock import FileLock, Timeout
 
-from .audio import export_audio, process_edit
+from .audio import export_audio, export_ogg, process_edit
 from .config import load_settings, plan
 from .dialogue_finishing import finish_dialogue
 from .elevenlabs import ElevenLabs, UnknownSubmission
@@ -224,6 +224,16 @@ def run_job(root: Path, job_id: str):
         return record
 
 
+def ogg_copy(master: Path, revision: Path, ffmpeg):
+    target = master.with_suffix(".ogg")
+    try:
+        report = export_ogg(master, target, ffmpeg)
+    except (ValueError, RuntimeError) as error:  # The finished WAV must not be lost over its copy.
+        target.unlink(missing_ok=True)
+        return {"file": None, "error": str(error)}
+    return {"file": target.relative_to(revision).as_posix(), "sha256": digest(target), **report}
+
+
 def _execute(root, record, path):
     settings = load_settings(root)
     revision = Path(record["revision"])
@@ -291,10 +301,16 @@ def _execute(root, record, path):
             result = {"file": output.relative_to(revision).as_posix(), "sha256": digest(output),
                       "provenance": provenance, "analysis": analysis,
                       "review_file": (take / "review.json").relative_to(revision).as_posix()}
+            # The unprocessed parent of a finished line is not delivered, so only its child gets a copy.
+            if not (operation == "generate" and selection.get("dialogue_processing") == "density"):
+                result["ogg"] = ogg_copy(output, revision, settings.ffmpeg)
             write_json(take / "analysis.json", analysis)
             write_json(take / "review.json", Review(audio_sha256=result["sha256"]).model_dump())
             write_json(checkpoint, result)
         takes.append(result)
+        if result.get("ogg", {}).get("error"):
+            warning = f'{result["file"]}: no OGG copy, the WAV is complete. {result["ogg"]["error"]}'
+            record["warnings"] = [*(w for w in record.get("warnings", []) if w != warning), warning]
         record.update(completed_takes=index + 1, updated_at=now())
         write_json(path, record)
     if operation == "generate":
@@ -370,6 +386,9 @@ def verify_manifest(revision: Path):
     for take in manifest["takes"]:
         if digest(revision / take["file"]) != take["sha256"]:
             raise ValueError("Exported audio changed")
+        ogg = take.get("ogg") or {}  # Absent in revisions made before 2026-12-29.
+        if ogg.get("file") and digest(revision / ogg["file"]) != ogg["sha256"]:
+            raise ValueError("OGG copy changed")
         provenance = take["provenance"]
         if provenance.get("operation") == "local_dialogue_finishing":
             recipe = (revision / take["file"]).parent / provenance["recipe_file"]

@@ -135,7 +135,7 @@ A finished `hub-soundgen` file:
 
 `source` is the verified `wavPath`, on the computer that ran the Hub. For OpenAI Sound used natively in a ChatGPT session set `transport: "plugin"` and its task ID. An ElevenLabs plugin file uses `provider: "elevenlabs"`, its model and `transport: "plugin"`.
 
-Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind the intended source. Import never uploads or regenerates audio. It preserves the raw input then exports a WAV. FLOAT input exceeding full scale needs `export.subtype: "FLOAT"` before a deliberate gain edit; integer PCM export rejects silent clipping.
+Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind the intended source. Import never uploads or regenerates audio. It preserves the raw input, then exports a WAV and its OGG copy. FLOAT input exceeding full scale needs `export.subtype: "FLOAT"` before a deliberate gain edit; integer PCM export rejects silent clipping.
 
 ```json
 {
@@ -177,7 +177,7 @@ The density preset uses gentle EQ and adaptive 2:1 RMS compression. `low_shelf_d
 
 ## Evidence and artifacts
 
-`.assets/jobs/ID.json` stores durable job state. `.assets/audio/NAME/REVISION/` holds the source snapshot/request, provider raw audio and receipts, WAV takes, analysis, review and final `manifest.json`. `.work/` holds disposable-to-the-workflow previews/comparisons, but do not blanket-delete it. Keep `.secrets/`, `.runtime/` and settings private.
+`.assets/jobs/ID.json` stores durable job state. `.assets/audio/NAME/REVISION/` holds the source snapshot/request, provider raw audio and receipts, takes as `master.wav` with a `master.ogg` copy ([which to use](review-integration.md#wav-or-ogg)), analysis, review and final `manifest.json`. `.work/` holds disposable-to-the-workflow previews/comparisons, but do not blanket-delete it. Keep `.secrets/`, `.runtime/` and settings private.
 
 Review example fields are `audio_sha256`, `listening`, `method`, `listened_ranges_seconds`, `repetition`, `integration`, `evidence`, `findings`, `untested`. Pass/fail listening decisions require the actual method and listened ranges within the file. Repetition/integration decisions require evidence. A review cannot attach to a different audio hash. Review changes are archived separately and do not change source audio. Never enter a passing value to satisfy the schema if the listening/playback did not happen.
 

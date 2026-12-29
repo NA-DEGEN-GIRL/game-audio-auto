@@ -105,7 +105,7 @@ python3 "$CLIENT" fetch game-audio runtime:/.assets/audio/door/<revision>/manife
 
 ## 가져온 뒤의 검토
 
-판단하기 전에 산출물과 사이드카를 함께 가져온다. 테이크 WAV와 `analysis.json`, `review.json`, 리비전 `manifest.json`이 기본이고, 원본 코덱 파일이 필요하면 제공자 영수증과 함께 받는다. `fetch`가 SHA-256을 검증하므로 해시에 묶인 검사와 `review` 기록은 로컬 사본에도 그대로 적용된다.
+판단하기 전에 산출물과 사이드카를 함께 가져온다. 테이크 WAV와 게임에 넣을 OGG, `analysis.json`, `review.json`, 리비전 `manifest.json`이 기본이고, 원본 코덱 파일이 필요하면 제공자 영수증과 함께 받는다. `fetch`가 SHA-256을 검증하므로 해시에 묶인 검사와 `review` 기록은 로컬 사본에도 그대로 적용된다.
 
 가져온 WAV를 다시 인코딩하거나 편집한 뒤 원래 검토를 주장하지 않는다. 청취 증거는 실제로 들은 사람이나 오디오 청취 도구만 만들 수 있고, 수치 분석은 청취가 아니다. 들을 수 없으면 `listening: unreviewed`로 남기고 재생 가능한 미리보기를 전달한다.
 

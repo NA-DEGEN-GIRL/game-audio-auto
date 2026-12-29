@@ -5,7 +5,9 @@ import time
 from pathlib import Path
 
 import pytest
+import soundfile as sf
 
+from game_audio import jobs
 from game_audio.jobs import get_job, record_review, run_job, saved_raw, submit, verify_manifest
 from game_audio.models import EditRequest, GenerateRequest, ImportRequest, Review
 from game_audio.storage import digest, job_path, read_json, write_json
@@ -41,6 +43,48 @@ def test_hub_sound_import_keeps_its_route_and_nonce(tmp_path, fixture_audio):
     manifest = verify_manifest(Path(result["revision"]))
     assert manifest["generator"] == {"provider": "openai_sound", "model": "openai-sound", "transport": "hub"}
     assert manifest["takes"][0]["provenance"]["request_id"] == "nonce-1"
+
+
+def test_every_delivery_has_an_ogg_copy_of_identical_length(tmp_path, fixture_audio):
+    imported = submit(tmp_path, "import", ImportRequest(name="rain", source=str(fixture_audio), kind="ambience"))
+    source = Path(imported["revision"]) / "take-001/master.wav"
+    looped = submit(tmp_path, "edit", EditRequest(name="rain", source=str(source), start_seconds=0.0123,
+                                                  end_seconds=0.9, loop_crossfade_seconds=0.1,
+                                                  export={"sample_rate": 22050, "channels": "mono"}))
+    for job in (imported, looped):
+        revision = Path(job["revision"])
+        take = verify_manifest(revision)["takes"][0]
+        wav, ogg = sf.info(revision / take["file"]), sf.info(revision / take["ogg"]["file"])
+        assert (ogg.format, ogg.subtype) == ("OGG", "VORBIS") and "warnings" not in job
+        assert (ogg.frames, ogg.samplerate, ogg.channels) == (wav.frames, wav.samplerate, wav.channels)
+        assert take["ogg"]["bytes"] < (revision / take["file"]).stat().st_size
+    copy = revision / take["ogg"]["file"]
+    copy.write_bytes(copy.read_bytes() + b"x")
+    with pytest.raises(ValueError, match="OGG copy changed"):
+        verify_manifest(revision)
+
+
+def test_revisions_from_before_the_ogg_copy_still_verify(tmp_path, fixture_audio):
+    job = submit(tmp_path, "import", ImportRequest(name="old", source=str(fixture_audio), kind="sfx"))
+    revision = Path(job["revision"])
+    manifest = read_json(revision / "manifest.json")
+    (revision / manifest["takes"][0].pop("ogg")["file"]).unlink()
+    write_json(revision / "manifest.json", manifest)
+    assert verify_manifest(revision) == manifest
+
+
+def test_failed_ogg_copy_keeps_the_finished_wav_and_says_so(tmp_path, fixture_audio, monkeypatch):
+    def no_encoder(master, output, ffmpeg=None):
+        output.write_bytes(b"partial")
+        raise ValueError("FFmpeg failed: Unknown encoder 'libvorbis'")
+
+    monkeypatch.setattr(jobs, "export_ogg", no_encoder)
+    job = submit(tmp_path, "import", ImportRequest(name="hit", source=str(fixture_audio), kind="sfx"))
+    revision = Path(job["revision"])
+    take = verify_manifest(revision)["takes"][0]
+    assert job["status"] == "completed" and (revision / take["file"]).is_file()
+    assert take["ogg"]["file"] is None and not (revision / "take-001/master.ogg").exists()
+    assert len(job["warnings"]) == 1 and "libvorbis" in job["warnings"][0]
 
 
 def test_review_requires_observed_ranges_and_rejects_wrong_revision(tmp_path, fixture_audio):
