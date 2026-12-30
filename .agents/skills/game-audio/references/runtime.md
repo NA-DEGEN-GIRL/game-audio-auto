@@ -44,7 +44,7 @@ Install FFmpeg on PATH (or set `ffmpeg` in `audio-system.local.json`). Use `--ro
 
 ## Default route per kind
 
-With `provider: "auto"`, speech resolves to ElevenLabs `eleven_v4`. Music with `instrumental: false` resolves to ElevenLabs. Effects, ambience and instrumental music resolve to `hub_soundgen` with transport `skill`: `plan` names the route, `generate` refuses with that message, and nothing is submitted. Make the sound with the `hub-soundgen` skill and [import](#import-and-local-editing) its WAV. The runtime itself generates only with `elevenlabs` and `gemini`; except for speech, a `model` needs its `provider`. There is no local generator: `only_local` blocks every generation and leaves import, editing and review. Saved jobs keep their recorded selection, and finished files from the removed local models stay readable and editable.
+With `provider: "auto"`, speech resolves to ElevenLabs `eleven_v4`. Music with `instrumental: false` resolves to ElevenLabs. Effects, ambience and instrumental music resolve to `hub_soundgen` with transport `skill`: `plan` names the route, `generate` refuses with that message, and nothing is submitted. Make the sound with the `hub-soundgen` skill and [import](#import-and-local-editing) its WAV. The runtime itself generates only with `elevenlabs` and `gemini`; except for speech, a `model` needs its `provider`. It has no local generator: `only_local` blocks every generation here and leaves import, editing and review. [Local speech](local-voices.md) comes from `comfy-bridge`, outside this runtime, and is imported like a Hub file. Saved jobs keep their recorded selection, and finished files from the removed local models stay readable and editable.
 
 ## Generation example: a named provider
 
@@ -136,7 +136,7 @@ A finished `hub-soundgen` file:
 }
 ```
 
-`source` is the verified `wavPath`, on the computer that ran the Hub. For OpenAI Sound used natively in a ChatGPT session set `transport: "plugin"` and its task ID. An ElevenLabs plugin file uses `provider: "elevenlabs"`, its model and `transport: "plugin"`.
+`source` is the verified `wavPath`, on the computer that ran the Hub. For OpenAI Sound used natively in a ChatGPT session set `transport: "plugin"` and its task ID. An ElevenLabs plugin file uses `provider: "elevenlabs"`, its model and `transport: "plugin"`. A local line uses `provider: "comfy_bridge"` and `transport: "local"`; see [the example](local-voices.md#into-the-library).
 
 Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind the intended source. Import never uploads or regenerates audio. It preserves the raw input, then exports a WAV and its OGG copy. FLOAT input exceeding full scale needs `export.subtype: "FLOAT"` before a deliberate gain edit; integer PCM export rejects silent clipping.
 

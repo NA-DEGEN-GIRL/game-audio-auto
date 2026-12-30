@@ -10,7 +10,7 @@
 | 효과음·환경음·배경음악 | 기본은 [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)의 `hub-soundgen` 스킬(OpenAI Sound). 완성된 WAV를 `import`로 가져와 편집·검수 |
 | 사람 목소리 | 기본은 ElevenLabs v4. 캐릭터마다 목소리를 새로 설계하거나 공개 목소리 중 원어민을 고르고, 같은 voice ID로 상황별 연기를 생성. [만드는 법](.agents/skills/game-audio/references/elevenlabs-voices.md) |
 | 가사가 있는 노래 | 기본은 ElevenLabs Music v2.5. 가사를 받거나 LLM이 씀. [만드는 법](.agents/skills/game-audio/references/music.md#songs-with-lyrics) |
-| 이름을 말하면 쓰는 도구 | ElevenLabs: 효과음 Sound Effects v3, 배경음악 Music v2.5 / Gemini 3.8 Flash TTS: 목소리, 밀도 강화 후처리 기본 |
+| 이름을 말하면 쓰는 도구 | ElevenLabs: 효과음 Sound Effects v3, 배경음악 Music v2.5 / Gemini 3.8 Flash TTS: 목소리, 밀도 강화 후처리 기본 / 로컬(ZONOS3-Small): 단역 목소리, 크레딧 없음. [만드는 법](.agents/skills/game-audio/references/local-voices.md) |
 | “알아서 해줘” | 소리마다 LLM이 도구를 직접 고르고 이유를 알림. [선택 규칙](.agents/skills/game-audio/SKILL.md#choose-the-tool) |
 | 파일 형식 | 항상 WAV와 OGG를 함께 만듦. WAV는 원본·편집용, OGG는 용량이 중요한 게임용. [대상별 선택](.agents/skills/game-audio/references/review-integration.md#wav-or-ogg) |
 | 공통 후처리 | 원본 보관, WAV 변환, 트림·게인·페이드·루프 편집, 대사 밀도 강화, 반복 청취 파일 |
@@ -30,7 +30,7 @@
  ├─ 효과음, 환경음 ─────────── hub-soundgen (기본) / "ElevenLabs로"
  ├─ 배경음악 (연주곡) ──────── hub-soundgen (기본, 180초까지) / "ElevenLabs로"
  ├─ 가사가 있는 노래 ───────── ElevenLabs Music (기본): 받은 가사 그대로, 없으면 LLM이 씀
- ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로"
+ ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로" / "로컬로" (단역용)
  │   ├ 이름 있는 캐릭터 ────── 설명대로 목소리 후보 3개 → 사용자나 LLM이 하나를 골라 저장하고 계속 씀
  │   ├ 행인, 내레이션 ──────── 공개 목소리 중 그 언어의 원어민
  │   └ 외침처럼 격한 대사 ──── 누구에게 어떤 순간에 하는 말인지 정함 → 3번 만들어 하나를 전달
@@ -51,11 +51,11 @@
  └─ 합격 ───────────────────── WAV + OGG와 재생 정보 전달
 ```
 
-**로컬 생성 모델은 없습니다.** ACE-Step, Stable Audio, Qwen은 실제로 쓰이지 않아 뺐습니다. 전에 만든 음원은 그대로 읽고 편집할 수 있습니다. 나중에 쓸 만한 모델이 나오면 이 런타임에 설치하지 않고, 3D 모델 생성처럼 ComfyUI 서버에 올려 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge)로 부르는 것을 원칙으로 합니다.
+**로컬 모델은 목소리에만 있습니다.** 이 런타임에는 모델을 설치하지 않습니다. 3D 모델 생성처럼 내 GPU 서버에 올려 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge)로 부르고, 결과를 가져와 편집합니다. 효과음과 음악용 로컬 모델(ACE-Step, Stable Audio)은 실제로 쓰이지 않아 뺐습니다. 전에 만든 음원은 그대로 읽고 편집할 수 있습니다.
 
 ## 시작하기
 
-FFmpeg가 필요합니다. GPU나 로컬 생성 모델은 필요 없습니다.
+FFmpeg가 필요합니다. 이 컴퓨터에 GPU나 생성 모델은 필요 없습니다.
 
 ```powershell
 uv sync --locked --python 3.12
@@ -71,8 +71,9 @@ uv run --no-sync python -m game_audio.cli generate .work/request.json --async
 | ElevenLabs | 목소리와 노래의 기본. 이름을 말하면 다른 소리도 | `.secrets/elevenlabs_api_key` | `ELEVENLABS_API_KEY` | `doctor --online` |
 | Gemini | “Gemini로”라고 한 목소리, 이미 Gemini로 만든 캐릭터 | `.secrets/gemini_api_key` ([발급](https://aistudio.google.com/api-keys)) | `GEMINI_API_KEY`, `GOOGLE_API_KEY` | `gemini-voices` |
 | `hub-soundgen` | 효과음·환경음·배경음악의 기본 | 없음. [Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) 연결이 필요 | 없음 | 그 스킬의 안내를 따름 |
+| 로컬 (ZONOS3-Small) | “로컬로”라고 한 목소리 | 없음. GPU 서버에 연결된 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge) 1.16.0 이상이 필요 | 없음 | `comfy-bridge capabilities` |
 
-키가 없으면 필요하다고 알리고 멈춥니다. 다른 제공자로 바꾸지 않습니다. `only_local`로 두면 Hub를 포함한 모든 원격 생성을 막고, 가져오기와 편집만 됩니다.
+키가 없으면 필요하다고 알리고 멈춥니다. 다른 제공자로 바꾸지 않습니다. `only_local`로 두면 이 런타임의 모든 생성을 막고 Hub도 쓰지 않습니다. 가져오기와 편집, 내 서버에서 만드는 로컬 목소리는 됩니다.
 
 ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다. 실제로 인증된 도구가 있으면 키를 다시 요구하지 않고 쓰며, 그 결과는 `import`로 가져옵니다.
 
@@ -110,6 +111,12 @@ ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다.
 - 대사에 **밀도 강화** 후처리가 기본으로 들어갑니다. 원본은 따로 보관하고 `dialogue_processing: "none"`으로 끌 수 있습니다. [기존 음원에 적용](.agents/skills/game-audio/references/runtime.md#dialogue-density-finishing)할 수도 있습니다. ElevenLabs 대사에는 자동으로 적용하지 않습니다.
 - 직접 만든 목소리는 **마지막으로 쓴 날부터 1년 뒤 삭제**됩니다. 대사를 만들 때마다 기한이 다시 1년으로 늘어납니다. 삭제된 목소리는 보관한 WAV로 되살릴 수 없습니다.
 - 무료 할당량으로 만들면 입력과 결과가 Google의 제품 개선에 쓰일 수 있습니다. 공개하지 않은 대본이라면 이용 조건을 먼저 확인하세요.
+
+**로컬 목소리**는 “로컬로”라고 하면 쓰고, “알아서 해줘”라고 하면 단역에 쓸 수 있습니다. 만드는 법은 [로컬 음성 안내](.agents/skills/game-audio/references/local-voices.md)에 있습니다.
+
+- 크레딧과 키가 들지 않고, 발음이 또렷하고, 목소리가 일정합니다. **행인·경비병·상점 주인·안내 음성 같은 단역**에 알맞습니다.
+- **주연과 사투리 인물에는 맞지 않습니다.** 웃음·외침·울음이 평소 말투에 가깝고, 지금 `comfy-bridge`는 모든 한국어 대사를 서울말로 지시합니다. 한국어와 영어만 됩니다.
+- 계속 나올 인물은 평소 말투를 고르고, 그 목소리로 외침과 조용한 말을 만들어 셋을 한 목소리로 저장합니다. 저장한 폴더는 공개하지 않습니다.
 
 ## 요청 파일
 

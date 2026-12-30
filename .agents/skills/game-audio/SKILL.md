@@ -1,6 +1,6 @@
 ---
 name: game-audio
-description: Create, edit and review game audio such as effects, ambience, background music, songs with lyrics, character voices, variations, loops and animation cues, or explain the options. Defaults are hub-soundgen for effects, ambience and instrumental music, and ElevenLabs for voices (Eleven v4) and songs. Designs a separate voice per character. The user can name ElevenLabs for any sound or Gemini for voices, or leave the choice to the agent. Accepted voices are kept.
+description: Create, edit and review game audio such as effects, ambience, background music, songs with lyrics, character voices, variations, loops and animation cues, or explain the options. Defaults are hub-soundgen for effects, ambience and instrumental music, and ElevenLabs for voices (Eleven v4) and songs. Designs a separate voice per character. The user can name ElevenLabs for any sound, Gemini or the local model for voices, or leave the choice to the agent. Accepted voices are kept.
 ---
 
 # Game Audio
@@ -25,7 +25,7 @@ Use one coherent sound brief across a related set. Short action cues usually nee
 | Ambience | `hub-soundgen` | ElevenLabs Sound Effects v3 with loop intent |
 | Instrumental background music | `hub-soundgen` | ElevenLabs Music v2.5 |
 | Songs with sung lyrics | ElevenLabs Music v2.5 | None: `hub-soundgen` does not sing |
-| Any spoken words: characters, NPCs, bosses, narration | ElevenLabs Eleven v4 | Gemini 3.8 Flash TTS with density finishing (밀도 강화) |
+| Any spoken words: characters, NPCs, bosses, narration | ElevenLabs Eleven v4 | Gemini 3.8 Flash TTS with density finishing (밀도 강화); the [local model](references/local-voices.md) ZONOS3-Small |
 
 How the user put it decides how far you may choose:
 
@@ -34,7 +34,7 @@ How the user put it decides how far you may choose:
 | Names a tool, model or voice | It is binding for the sounds it was said about and only those: “ElevenLabs로 배경음” leaves the effects on their default. If it cannot make them, say so; do not replace it. |
 | Says nothing about tools | Use the default at once, without asking. If it cannot make the sound, say why and name the tool that can; do not switch on your own. |
 | Leaves it to you (“알아서 해줘”, “네가 골라”) | [Choose yourself](#when-the-choice-is-yours), sound by sound, from both columns. The default has no priority, nothing has to fail first, and you need not ask. Say in one line what you used and why. |
-| Wants local models only | None is offered. Say so and do not install one. Importing and editing existing audio still works; `only_local` blocks all remote generation, `hub-soundgen` and plugins included; do not run online lookups either. |
+| Says “로컬로” or wants local models only | Speech in Korean or English: [local voices](references/local-voices.md). For every other sound none is offered; say so and do not install one. Importing and editing still work. The setting `only_local` blocks all generation by this runtime, and `hub-soundgen`, plugins and online lookups are then out too; local speech runs on the operator's own server and stays available. |
 | Has already accepted a voice or sound | Keep its provider, model and voice, whatever the current default is. |
 
 A refusal, a blocked prompt or an unknown outcome is never a reason to send the same sound to another tool. Split a mixed request, such as a boss with a line, a hit and music, by the table and keep one brief across the parts.
@@ -46,7 +46,8 @@ Pick what suits each sound. There is no general quality ranking between these to
 - **Company:** a sound that joins an existing set, theme or character usually belongs with the tool that made the others.
 - **Length and shape:** `hub-soundgen` makes up to 180 seconds and can place events in timed sections. ElevenLabs effects run 0.5–30 seconds from at most 450 characters and can be requested as a loop. ElevenLabs Music runs 3–600 seconds.
 - **Feedback:** what the user liked or rejected for this kind of sound counts more than a general preference.
-- **Cost:** `hub-soundgen` uses the connected OpenAI login's allowance, ElevenLabs its own credits. When both fit equally well, save the credits. For speech, Gemini has the lower list price.
+- **Cost:** `hub-soundgen` uses the connected OpenAI login's allowance, ElevenLabs its own credits. When both fit equally well, save the credits. For speech, Gemini has the lower list price, and the local model costs nothing.
+- **Weight of the part:** for minor parts in standard Korean, such as guards, shopkeepers and guide lines, the [local model](references/local-voices.md) is good enough by the owner's ear. Leads, key scenes and dialects stay with ElevenLabs or Gemini.
 
 A finished take that misses the brief may be remade once with the other tool, except a character's lines, which stay with the character's voice. Keep to the requested number of delivered sounds, and add no subscription or unrequested variants.
 
@@ -78,6 +79,8 @@ Read [elevenlabs-voices.md](references/elevenlabs-voices.md) before the first li
 `dialogue_role` (`character`, `narration`) records the use and does not change the provider. Make the performance first; add reverb or other effects as a separate edit. A missing key calls for its setup, not another tool. For the choice between plugin and runtime see [ElevenLabs access](#elevenlabs-access).
 
 **Gemini**, by name, for a character that already has a Gemini voice, or by your choice: set `provider: "gemini"` and follow [gemini-voices.md](references/gemini-voices.md). Its directions go into `instruction` and `<tags>`, and its default finish is density. Listen to the design sample before making lines: every line imitates it.
+
+**Local**, by name, for a character that already has a local voice, or by your choice for minor parts: follow [local-voices.md](references/local-voices.md). `comfy-bridge speech` makes the takes outside this runtime, and `import` brings the chosen one in. It is weaker in acting and unsuited to dialects.
 
 ### ElevenLabs for other sounds, by name or by your choice
 

@@ -151,3 +151,10 @@ def test_declined_elevenlabs_key_keeps_the_other_routes(tmp_path, monkeypatch):
     result = execute(parser().parse_args(["--root", str(tmp_path), "key-status", "declined"]))
     assert result["mode"] == "auto" and result["elevenlabs"]["key_prompt"] == "declined"
     assert result["gemini"]["generation_allowed"]
+
+
+def test_doctor_tells_whether_local_speech_can_be_called(tmp_path, monkeypatch):
+    for found in (None, "/bin/comfy-bridge"):
+        monkeypatch.setattr("game_audio.config.shutil.which", lambda name, found=found: found)
+        speech = capabilities(tmp_path, Settings())["local_speech"]
+        assert speech == {"tool": "comfy-bridge", "command": found, "server_checked": False}

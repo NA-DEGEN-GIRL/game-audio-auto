@@ -70,8 +70,10 @@ def capabilities(root: Path, settings: Settings):
         "defaults": {"sfx": HUB_SOUNDGEN, "ambience": HUB_SOUNDGEN, "music": HUB_SOUNDGEN,
                      "song_with_vocals": "elevenlabs", "dialogue": "elevenlabs"},
         "defaults_note": "Used when no provider is named. hub_soundgen is the hub-soundgen skill: it generates "
-                         "outside this runtime and import brings its WAV in. There is no local generator; "
+                         "outside this runtime and import brings its WAV in. There is no local generator here; "
                          "only_local blocks all generation and leaves import and editing",
+        # Speech only, by name or for minor parts: see the skill's local-voices.md. Finding the command proves no server.
+        "local_speech": {"tool": "comfy-bridge", "command": shutil.which("comfy-bridge"), "server_checked": False},
         "elevenlabs": {"key_present": bool(key), "key_source": source,
                        "key_prompt": settings.key_prompt, "account_checked": False,
                        "music_eligible": settings.elevenlabs_music_eligible},
@@ -96,8 +98,9 @@ def select_provider(root: Path, request: GenerateRequest, settings: Settings):
     provider = request.provider
     reason = "User/request selected provider"
     if settings.mode == "only_local":
-        raise ValueError("Only-local mode blocks all remote generation and there is no local generator; "
-                         "import and editing still work, or select auto mode first")
+        raise ValueError("Only-local mode blocks all remote generation; import and editing still work. A spoken line can "
+                         "be made with comfy-bridge and imported (see the skill's local-voices.md); for anything else "
+                         "select auto mode first")
     if provider == "auto":
         if request.kind == "dialogue":
             # A line for an existing Gemini character stays with Gemini; an unclear voice is never guessed.

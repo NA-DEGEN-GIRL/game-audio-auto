@@ -54,6 +54,8 @@ Windows의 경로 설정이나 .venv를 Linux로 그대로 복사하지 않는�
 Gemini 음성은 쓸 때만 필요하며 .secrets/gemini_api_key와 gemini-voices로
 별도 인증을 확인한다. [Gemini 음성 안내](gemini-voices.md)를 참고한다.
 두 API 경로는 GPU나 내려받은 생성 모델이 필요 없다. 런타임에 로컬 생성 모델은 없다.
+로컬 음성을 쓰려면 운영자의 Comfy3D 게이트웨이에 연결된 `comfy-bridge` 1.16.0 이상이 필요하다.
+[로컬 음성 안내](local-voices.md)를 참고한다.
 
 승인된 키 전송은 기존 암호화 SSH/SCP 연결로 필요한 제공자의 키 파일만
 네이티브 런타임의 .secrets에 복사한다. 키 값을 명령 인자·터미널 출력·

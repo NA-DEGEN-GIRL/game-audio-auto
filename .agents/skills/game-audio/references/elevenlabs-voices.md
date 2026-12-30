@@ -1,6 +1,6 @@
 # Voices with ElevenLabs v4
 
-Default for every spoken line, characters and narration alike, since **2026-12-29**: `eleven_v4`, selected by `provider: "auto"`. An accepted character keeps its own provider, model and voice. A missing key is a blocker to report, not a reason to switch to [Gemini](gemini-voices.md). Access, keys and the plugin are in [providers.md](providers.md).
+Default for every spoken line, characters and narration alike, since **2026-12-29**: `eleven_v4`, selected by `provider: "auto"`. An accepted character keeps its own provider, model and voice. A missing key is a blocker to report, not a reason to switch to [Gemini](gemini-voices.md) or the [local model](local-voices.md). Access, keys and the plugin are in [providers.md](providers.md).
 
 Work in this order: choose the voice, settle the tone, write the line, then make takes and listen. A wrong voice or a wrong tone is not repaired by more takes.
 
@@ -46,7 +46,7 @@ uv run --no-sync python -m game_audio.cli voice-decide smith-a-v1 --status accep
 - `trial`: nobody said who chooses, you did, and the user has not reacted yet. It becomes `accepted --by user` when they approve it, or hear it and order more lines with it.
 - `rejected`: stored but no longer used. It still occupies a voice slot; name it to the user and delete nothing yourself.
 
-`voice-show` prints the decision as `choice`; `undecided` means that nobody recorded one, not that the voice was refused. The game project's cast list says which voice a character has now. Keep one row per character: provider, model, `voice_id`, `stability`, the direction that worked, status, who chose it and why, and the reference file. Library voices and Gemini's prebuilt ones have no local record, so `voice-decide` does not know them: their row is the only record and also needs the source and any notice period.
+`voice-show` prints the decision as `choice`; `undecided` means that nobody recorded one, not that the voice was refused. The game project's cast list says which voice a character has now. Keep one row per character: provider, model, `voice_id`, `stability`, the direction that worked, status, who chose it and why, and the reference file. Library voices, Gemini's prebuilt ones and [voices of the local model](local-voices.md#a-voice-for-a-recurring-character) have no record in this runtime, so `voice-decide` does not know them: their row is the only record and also needs the source and any notice period.
 
 **The reference for later lines** is the kept preview, Gemini's sample or the library's preview. Compare the first line with it, since another model may have made it. Once a calm, dry line is accepted, use that line; a whisper or a shout is no reference.
 
@@ -224,6 +224,6 @@ Use Gemini when the user names it, when the character already has a Gemini voice
 | Whispers, tears | 7.5, 8.0 | 9.2, 9.8 |
 | Busan dialect, one character | 8.8 | 5.5 |
 
-Gemini breathes more audibly and speaks more slowly. These figures need its [two rules](gemini-voices.md#the-sample-decides-how-every-line-sounds): in a first round with long descriptions and undirected ordinary lines, those lines got 6.5. Do not mix tools within one character.
+Gemini breathes more audibly and speaks more slowly. These figures need its [two rules](gemini-voices.md#the-sample-decides-how-every-line-sounds): in a first round with long descriptions and undirected ordinary lines, those lines got 6.5. Do not mix tools within one character. For minor parts without credits there is also the [local model](local-voices.md).
 
 Sources, checked 2026-12-29 and 2026-12-30: [prompting v4](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices), [speech guide](https://elevenlabs.io/docs/eleven-creative/playground/text-to-speech), [Voice Design](https://elevenlabs.io/docs/api-reference/text-to-voice/design), [remix](https://elevenlabs.io/docs/api-reference/text-to-voice/remix), [library](https://elevenlabs.io/docs/api-reference/voices/voice-library/get-shared).

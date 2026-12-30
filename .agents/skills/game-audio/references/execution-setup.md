@@ -58,7 +58,9 @@ settings or its .venv to Linux. Use `doctor --online` for a read-only validation
 For Gemini voices, needed only when they are used, save `.secrets/gemini_api_key` and
 run `gemini-voices` as a separate read-only access check; see
 [voices with Gemini](gemini-voices.md). Neither route needs a GPU or a
-downloaded generation model; the runtime has no local generator.
+downloaded generation model; the runtime has no local generator. Local speech needs
+`comfy-bridge` 1.16.0 or later, connected to the operator's Comfy3D gateway; see
+[local voices](local-voices.md).
 
 For an authorized key transfer, copy only the selected provider key files over
 the existing encrypted SSH/SCP connection into the native runtime's private
