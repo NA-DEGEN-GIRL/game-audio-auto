@@ -206,8 +206,8 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
             raise ValueError("Gemini dialogue uses an existing voice_id; voice creation is a separate action")
         if request.duration_seconds:
             raise ValueError("TTS cannot guarantee duration; omit duration_seconds and inspect the result")
-        if request.stability is not None:
-            raise ValueError("Stability applies only to ElevenLabs dialogue")
+        if (request.stability, request.similarity) != (None, None):
+            raise ValueError("Stability and similarity apply only to ElevenLabs dialogue")
         if re.search(r"\[[^\[\]]+\]", request.prompt):
             raise ValueError("[tags] in square brackets belong to ElevenLabs. For Gemini write the direction into "
                              "instruction and single sounds as <tags>")

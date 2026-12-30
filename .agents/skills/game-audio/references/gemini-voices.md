@@ -27,7 +27,7 @@ Keep two separate layers:
 | Character identity | Stable character name, voice design, observed ID/model/language, preview WAV and hash, observed expiry |
 | Performance | Exact dialogue text, short situation-specific acting instruction, optional vocal tags, take/job IDs and rendered WAVs |
 
-For a fictional persona, prefer **Voice Design**. Design permanent qualities (age range, timbre, regional accent, baseline cadence) in one or two sentences; do not imitate a named real performer. A design request is a separate remote creation, not a flag that should recreate a voice for every line. Write `provider: "gemini"` in the file.
+For a fictional persona, prefer **Voice Design**. Design permanent qualities (age range, timbre, regional accent, baseline cadence) in one or two sentences, and ask for “a full, steady voice at a natural pace” unless the character truly speaks otherwise; do not imitate a named real performer. Leave out what happens only sometimes, such as stammering when afraid or whispering gossip: that belongs in the direction of a line. Only a character who mostly shouts is [designed for shouting](#shouting-with-gemini). A description written for ElevenLabs is usually too long here. A design request is a separate remote creation, not a flag that should recreate a voice for every line. Write `provider: "gemini"` in the file.
 
 ```json
 {
@@ -46,6 +46,21 @@ uv run --no-sync python -m game_audio.cli voice-plan .work/voice-design.json
 uv run --no-sync python -m game_audio.cli voice-create .work/voice-design.json
 uv run --no-sync python -m game_audio.cli voice-show gregoriya-v1
 ```
+
+[Who chooses](elevenlabs-voices.md#who-chooses) and [recording the choice](elevenlabs-voices.md#record-the-choice) work as with ElevenLabs, with these differences. Every design is stored at once and has a single sample. Make two that differ for a lead or when the user wants to choose, otherwise one, check [the sample](#the-sample-decides-how-every-line-sounds), and mark those not taken `rejected`. You do not choose what the sample says, so a loud or quiet moment may be missing from it: tell the user so when showing the candidates, and check it with the first such line after the choice.
+
+### The sample decides how every line sounds
+
+Google's API calls the returned `sample_audio` the “synthesizer prompt audio”: the voice takes its manner from it, in every later line. You cannot choose its words or replace it, only design again. So hear the whole sample before the first line, and design again under a new name, with a shorter description, when it
+
+- speaks another language: 1 of 12 designs with `ko-KR` spoke Russian,
+- stammers, sighs, whispers or stops after every word,
+- has loud breaths, hiss or room sound,
+- sounds like another role.
+
+In a test on 2026-12-31 an audio-capable model rated samples for use as the model of all lines. Three from long descriptions with situational traits got 3, 4 and 3 out of 10, for stammering, pauses after every word, and breath with hiss; from two plain sentences the same characters got 8, 6 and 8. For two others the long description had given the better fit, so compare instead of trusting a formula.
+
+The samples of two services say different words. To compare a Gemini voice with another one, let it speak the other sample's text, one request per tone, and join the parts.
 
 ### Remix an existing voice
 
@@ -86,13 +101,15 @@ Use the returned actual `voice_id` for subsequent dialogue. A prebuilt voice sel
 }
 ```
 
+**Give every line an `instruction`, an ordinary one too**: who is addressed and in what attitude, such as `teaching his young apprentice, gruff but fond`. An empty one leaves the voice in the manner of its sample. In a blind test on 2026-12-31, one take each, five characters spoke an ordinary line at 6.6 out of 10 without a direction, at 7.6 with one, and at 8.1 with one and a voice from a plain description. A sixth, whose sample was good from the start, fell from 9 to 6.5 with the direction, so compare by ear when a line matters.
+
 Run `plan`, `generate --async`, then inspect the returned job. Omit duration: delivery controls length. The runtime sends `prompt` as the literal transcript and `instruction` as `speech_metadata.style`, not as spoken direction. Keep momentary vocal events in English angle-bracket tags (`<laugh>`, `<gasp>`, `<short pause>`). Avoid changing age/gender/accent in each acting instruction. Do not repeat a long character biography or "keep identical timbre" instruction on every line.
 
-Default to a natural conversational pace; request slow, deliberate speech only when the scene needs it. For pace comparisons, preserve voice, exact transcript and finishing, then vary only the short instruction. For direction-language comparisons, translate equivalent instructions while keeping spoken language separate. Write the direction in Korean or English; a [small test](#shouting-with-gemini) with a shouted Korean line showed no clear difference. Use a short instruction such as “자연스러운 대화 속도로, 쉼은 짧게 하고 자음은 또렷하게 발음한다.” Keep source audio at its generated speed.
+Default to a natural conversational pace; request slow, deliberate speech only when the scene needs it. For pace comparisons, preserve voice, exact transcript and finishing, then vary only the short instruction. For direction-language comparisons, translate equivalent instructions while keeping spoken language separate. Write the direction in Korean or English; a [small test](#shouting-with-gemini) with a shouted Korean line showed no clear difference. If only the pace is wrong, add a short phrase to the attitude, such as “자연스러운 대화 속도로, 쉼은 짧게”. Keep source audio at its generated speed.
 
 ### Shouting with Gemini
 
-First settle the tone as described in [strong emotion and shouting](elevenlabs-voices.md#strong-emotion-and-shouting); in our tests it changed the result more than the tag or the language of the direction did. For Gemini:
+First settle the tone as described in [strong emotion and shouting](elevenlabs-voices.md#strong-emotion-and-shouting); in our tests it changed the result more than the tag or the language of the direction did. Judge the takes as in [listening to a spoken line](review-integration.md#listening-to-a-spoken-line). For Gemini:
 
 - **Direction.** Write the action in `instruction` as one short phrase, such as `blurting out in sudden shock, both sentences rushing out in one breath, loud`. `every word clear` slows a warning down. Do not explain the scene in several sentences; Google warns that long directions cause drift. `instruction` applies to the whole request, so when the emotion changes within a line, such as calm words and then a shout, Google recommends separate turns: make one request per part and join them.
 - **Tags.** Put a tag where it should happen: `<shout> 뒤로 물러나, 다리가 무너진다!`. `<gasp>` delayed the warning in the test, and `<pant>` or `<heavy breath>` probably do the same, so leave them out when the first word must come at once. Other tags are `<scream>` and `<cry>`; keep tags in English for Korean lines too.

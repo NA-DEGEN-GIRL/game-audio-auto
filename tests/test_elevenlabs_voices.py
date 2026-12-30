@@ -59,7 +59,7 @@ def test_previews_first_then_one_becomes_the_character(tmp_path, service):
     with pytest.raises(ValueError, match=r"\[1, 2, 3\]"):
         keep_voice(tmp_path, "smith-v1", 4)
     kept = execute(parser().parse_args(["--root", str(tmp_path), "voice-keep", "smith-v1", "--preview", "2"]))
-    assert kept["voice_id"] == VOICE and kept["kept_preview"] == 2 and kept["listening"] == "unreviewed"
+    assert kept["voice_id"] == VOICE and kept["kept_preview"] == 2 and kept["choice"] == {"status": "undecided"}
     assert posts[1] == ("/v1/text-to-voice", {"voice_name": "늙은 대장장이", "voice_description": SPEC["prompt"],
                                               "generated_voice_id": "generated2"})
     assert keep_voice(tmp_path, "smith-v1", 2) == kept == show_voice(tmp_path, "smith-v1") and len(posts) == 2
@@ -121,6 +121,7 @@ def test_lost_answer_to_keeping_is_settled_from_the_account(tmp_path, service, s
         keep_voice(tmp_path, "smith-v1", 2)
     waiting = show_voice(tmp_path, "smith-v1")
     assert waiting["state"] == "keep_unknown" and waiting["unresolved"]["http_status"] == 502
+    assert waiting["unresolved"]["preview"] == 2
     for unclear in (httpx.Response(503, json={}), httpx.Response(200, text="<html>"), httpx.Response(200, json={}),
                     httpx.Response(400, json={"detail": {"code": "other", "message": "not voice_not_found"}})):
         answers["stored"] = lambda unclear=unclear: unclear
@@ -152,6 +153,8 @@ def test_a_run_that_stopped_after_saving_the_answer_continues_without_a_post(tmp
     sent = len(posts)
     assert len(create_voice(tmp_path, SPEC)["previews"]) == 3 and len(posts) == sent
     if receipt == "keep.json":
+        pending = show_voice(tmp_path, "smith-v1")["unresolved"]
+        assert pending["preview"] == 2 and "nothing is sent" in pending["advice"]
         assert keep_voice(tmp_path, "smith-v1", 2)["voice_id"] == VOICE and len(posts) == sent
     answer = directory / receipt.replace(".json", "-response.json")
     write_json(answer, {**read_json(answer), "changed": True})
@@ -185,3 +188,82 @@ def test_limits_are_checked_before_paying_or_using_a_slot(tmp_path, service, mon
     assert len(posts) == 1
     monkeypatch.delenv("ELEVENLABS_API_KEY")
     assert not plan_voice(tmp_path, {**SPEC, "name": "other"})["ready"]
+
+
+def test_another_preview_of_a_design_is_stored_beside_the_first(tmp_path, service):
+    posts, answers, account = service
+    create_voice(tmp_path, SPEC)
+    keep_voice(tmp_path, "smith-v1", 2)
+    base = tmp_path / ".assets/voices"
+    before = {path.name: path.read_bytes() for path in (base / "smith-v1").iterdir()}
+    with pytest.raises(ValueError, match="--as"):
+        keep_voice(tmp_path, "smith-v1", 3)
+    with pytest.raises(ValueError, match="other than"):
+        keep_voice(tmp_path, "smith-v1", 3, "smith-v1")
+    for wrong in ("", "con"):
+        with pytest.raises(ValueError):
+            keep_voice(tmp_path, "smith-v1", 3, wrong)
+    with pytest.raises(ValueError, match="already belongs to smith-v1"):
+        keep_voice(tmp_path, "smith-v1", 2, "smith-v2")
+    assert not (base / "smith-v2").exists()
+    # A full account stops it before the POST; the same command continues once a slot is free.
+    account["voice_slots_used"] = 30
+    with pytest.raises(ValueError, match="30 voice slots"):
+        keep_voice(tmp_path, "smith-v1", 3, "smith-v2")
+    account["voice_slots_used"] = 1
+    answers["text-to-voice"] = lambda: httpx.Response(200, json={"voice_id": "zyxwvutsrq9876543210"})
+    command = ["--root", str(tmp_path), "voice-keep", "smith-v1", "--preview", "3", "--as", "smith-v2"]
+    second = execute(parser().parse_args(command))
+    assert (second["name"], second["voice_id"], second["kept_preview"]) == ("smith-v2", "zyxwvutsrq9876543210", 3)
+    assert [path for path, _ in posts] == ["/v1/text-to-voice/design", "/v1/text-to-voice", "/v1/text-to-voice"]
+    assert posts[2][1]["generated_voice_id"] == "generated3"
+    assert posts[2][1]["voice_name"] == "늙은 대장장이 (smith-v2)"
+    assert execute(parser().parse_args(command)) == second == show_voice(tmp_path, "smith-v2") and len(posts) == 3
+    assert {path.name: path.read_bytes() for path in (base / "smith-v1").iterdir()} == before
+    assert (base / "smith-v2/remote-response.json").read_bytes() == before["remote-response.json"]
+    assert read_json(base / "smith-v2/remote.json")["copied_from"] == "smith-v1"
+    with pytest.raises(ValueError, match="already chosen"):
+        keep_voice(tmp_path, "smith-v1", 1, "smith-v2")
+    line = plan(tmp_path, GenerateRequest(name="hi", kind="dialogue", prompt="어서 오게.",
+                                          voice_id=second["voice_id"]), Settings())
+    assert line["character_voice"]["name"] == "smith-v2"
+
+
+def test_an_occupied_name_or_an_interrupted_copy_is_never_overwritten_or_paid_twice(tmp_path, service):
+    posts, answers, _ = service
+    create_voice(tmp_path, SPEC)
+    create_voice(tmp_path, {**SPEC, "name": "witch-v1", "display_name": "마녀"})
+    with pytest.raises(ValueError, match="different design"):
+        keep_voice(tmp_path, "smith-v1", 1, "witch-v1")
+    # Same request under that name, but its own previews.
+    create_voice(tmp_path, {**SPEC, "name": "smith-v3"})
+    with pytest.raises(ValueError, match="another design"):
+        keep_voice(tmp_path, "smith-v1", 1, "smith-v3")
+    assert len(posts) == 3
+    answers["text-to-voice"] = lambda: httpx.Response(502)
+    with pytest.raises(UnknownSubmission):
+        keep_voice(tmp_path, "smith-v1", 1, "smith-v2")
+    with pytest.raises(ValueError, match="belongs to smith-v2; finish storing"):
+        keep_voice(tmp_path, "smith-v1", 1)
+    answers["stored"] = lambda: httpx.Response(200, json={"voice_id": "generated1"})
+    assert keep_voice(tmp_path, "smith-v1", 1, "smith-v2")["voice_id"] == "generated1" and len(posts) == 4
+    # A copy that stopped halfway is no design yet; the same command completes it.
+    write_json(tmp_path / ".assets/voices/.copy-smith-v4/request.json", {"request": "half"})
+    (tmp_path / ".assets/voices/smith-v4").mkdir()
+    answers["text-to-voice"] = lambda: httpx.Response(200, json={"voice_id": VOICE})
+    assert keep_voice(tmp_path, "smith-v1", 3, "smith-v4")["voice_id"] == VOICE and len(posts) == 5
+    assert not list((tmp_path / ".assets/voices").glob(".copy-*"))
+
+
+def test_a_renamed_folder_does_not_become_another_character(tmp_path, service):
+    create_voice(tmp_path, SPEC)
+    (tmp_path / ".assets/voices/smith-v1").rename(tmp_path / ".assets/voices/witch-v1")
+    for action in (lambda: keep_voice(tmp_path, "witch-v1", 1), lambda: show_voice(tmp_path, "witch-v1")):
+        with pytest.raises(ValueError, match="holds the voice smith-v1"):
+            action()
+
+
+def test_gemini_voices_have_nothing_to_keep(tmp_path):
+    write_json(tmp_path / ".assets/voices/witch/request.json", {"request": {"name": "witch", "model": "gemini-3.8"}})
+    with pytest.raises(ValueError, match="stored when it is created"):
+        keep_voice(tmp_path, "witch", 1)

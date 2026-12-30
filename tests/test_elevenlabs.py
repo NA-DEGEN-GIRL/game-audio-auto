@@ -203,7 +203,7 @@ def test_dialogue_v4_default_and_explicit_models_reach_api(tmp_path, monkeypatch
         client.close()
 
 
-def test_stability_is_sent_only_when_set_and_only_for_elevenlabs_speech(tmp_path, monkeypatch):
+def test_voice_settings_are_sent_only_when_set_and_only_for_elevenlabs_speech(tmp_path, monkeypatch):
     spec = {"name": "shout", "kind": "dialogue", "provider": "elevenlabs", "voice_id": "observed", "prompt": "물러나!"}
     sent = []
 
@@ -215,12 +215,18 @@ def test_stability_is_sent_only_when_set_and_only_for_elevenlabs_speech(tmp_path
     try:
         shout = GenerateRequest(**spec, stability=0)
         client.generate(shout, plan(tmp_path, shout, Settings()), tmp_path, "mp3_44100_128")
+        for name, settings in (("close", {"similarity": 1}), ("plain", {})):
+            line = GenerateRequest(**spec, **settings)
+            (tmp_path / name).mkdir()
+            client.generate(line, plan(tmp_path, line, Settings()), tmp_path / name, "mp3_44100_128")
     finally:
         client.close()
-    assert sent[0]["voice_settings"] == {"stability": 0}
+    assert [body.get("voice_settings") for body in sent] == [{"stability": 0}, {"similarity_boost": 1}, None]
     for wrong in ({"provider": "gemini"}, {"kind": "sfx", "voice_id": None, "duration_seconds": 1}):
         with pytest.raises(ValueError, match="Stability"):
             GenerateRequest(**{**spec, **wrong}, stability=0)
+        with pytest.raises(ValueError, match="similarity"):
+            GenerateRequest(**{**spec, **wrong}, similarity=1)
 
 
 def test_library_search_reads_on_until_it_has_native_speakers(tmp_path, monkeypatch):
@@ -300,5 +306,26 @@ def test_v4_rejection_keeps_selected_model_and_does_not_retry(tmp_path, monkeypa
         with pytest.raises(UnknownSubmission):
             client.generate(dialogue, selected, tmp_path, "mp3_44100_128")
         assert calls == ["eleven_v4"]
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("answers, waits, message", [
+    ([429, 503, 200], [2, 4], None),
+    ([429] * 5, [2, 4, 8, 16], "HTTP 429"),
+    ([401], [], "HTTP 401"),
+])
+def test_reading_the_account_waits_out_a_rate_limit(tmp_path, monkeypatch, answers, waits, message):
+    slept, left = [], list(answers)
+    monkeypatch.setattr("game_audio.elevenlabs.time.sleep", slept.append)
+    client = make_client(tmp_path, monkeypatch, lambda req: httpx.Response(
+        left.pop(0), json={"character_count": 10, "character_limit": 50}))
+    try:
+        if message:
+            with pytest.raises(ValueError, match=message):
+                client.account()
+        else:
+            assert client.account()["credits_remaining"] == 40
+        assert slept == waits and not left
     finally:
         client.close()

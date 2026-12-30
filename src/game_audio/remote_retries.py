@@ -53,7 +53,7 @@ def require_retry_budget(record, requested_retries=2):
                          f"{record.get('remote_posts', 1)} attempts; retry limit reached for this take")
 
 
-def _retry_after(value):
+def retry_after_seconds(value):
     try:
         return max(0, int(value))
     except (ValueError, TypeError):
@@ -68,7 +68,7 @@ def finish_attempt(receipt, record, state, **metadata):
     if record.get("attempts"):
         record["attempts"][-1].update(state=state, finished_at=now(), **metadata)
     if state == "retryable_failure":
-        delay = max(2 ** record["remote_posts"], _retry_after(metadata.get("retry_after")))
+        delay = max(2 ** record["remote_posts"], retry_after_seconds(metadata.get("retry_after")))
         record["retry_not_before"] = datetime.fromtimestamp(time.time() + delay, UTC).isoformat()
     write_json(receipt, record)
 
@@ -84,7 +84,7 @@ def begin_attempt(receipt, record, requested_retries=2):
                                    if k not in ("request", "character_voice", "attempts")}]
         # A legacy failed receipt gets the same bounded backoff on its first resume.
         if not record.get("retry_not_before"):
-            delay = max(2 ** count, _retry_after(record.get("retry_after")))
+            delay = max(2 ** count, retry_after_seconds(record.get("retry_after")))
             record["retry_not_before"] = datetime.fromtimestamp(time.time() + delay, UTC).isoformat()
             write_json(receipt, record)
         wait = max(0, datetime.fromisoformat(record["retry_not_before"]).timestamp() - time.time())

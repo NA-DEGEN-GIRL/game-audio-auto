@@ -162,3 +162,25 @@ def test_skill_wrapper_resolves_runtime_from_another_working_directory(tmp_path)
     result = subprocess.run([sys.executable, str(wrapper), "--help"], cwd=tmp_path, env=environment,
                             capture_output=True, text=True, encoding="utf-8", check=False)
     assert result.returncode == 0 and "finish-dialogue" in result.stdout
+
+
+def test_balance_is_not_read_again_for_every_take(tmp_path, monkeypatch):
+    clock, reads, left = [1000.0], [], [100]
+    monkeypatch.setattr(jobs.time, "time", lambda: clock[0])
+
+    class Client:
+        def account(self):
+            reads.append(clock[0])
+            return {"credits_remaining": left[0]}
+
+    def before(estimate):
+        return jobs._balance(tmp_path, Client(), estimate)["credits_remaining"]
+
+    assert [before(40), before(40)] == [100, 60] and len(reads) == 1
+    left[0] = 30  # The saved reading covers 20 more: a dearer take asks the service, which knows the real balance.
+    assert before(40) == 30 and len(reads) == 2
+    left[0] = 90
+    assert before(10) == 90 and before(10) == 80 and len(reads) == 3
+    clock[0] += 301
+    assert before(10) == 90 and len(reads) == 4
+    assert before(None) == 90 and before(None) == 90 and len(reads) == 6

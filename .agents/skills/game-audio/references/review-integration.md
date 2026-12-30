@@ -15,9 +15,44 @@ For short-dialogue or postprocessing A/B tests, measure the rendered preview's a
 
 Review each requested take that will be delivered. Inspect onsets/tails for cuts, unwanted extra events, noise or metallic artifacts, perspective, identity consistency and suitability at the intended gain. Repetition review should include relevant spacing and overlap; BGM/ambience loops need multiple cycles. If the game mixes cues together, evaluate masking at the actual mix level.
 
-Only an audio-capable perception tool or actual listener report establishes listening evidence. Playing/rendering a player for the user is not proof the agent heard it. ASR and spectral images are diagnostic aids. An agent that cannot hear may use the `hub-video-understanding` skill: put the takes into one MP4 with a number on screen, ask with audio enabled for the exact words heard, the tone and sounds that do not belong, and do not say which take is which. Its scores vary between sessions, so rely on differences found within one session. If listening is unavailable, deliver/play a preview, leave `listening: unreviewed` and state what remains for a listener. Do not silently turn user feedback on one take into approval of all variants.
+Only an audio-capable perception tool or actual listener report establishes listening evidence. Playing/rendering a player for the user is not proof the agent heard it. ASR and spectral images are diagnostic aids. An agent that cannot hear may use the `hub-audio-understanding` skill: pass the takes as separate, shuffled files with neutral names (`01.wav`, `02.wav`) and do not say which take is which. `hub-video-understanding` is for sound that must fit a picture. Speech follows [listening to a spoken line](#listening-to-a-spoken-line). Scores vary between sessions, so rely on differences found within one session. If listening is unavailable, deliver/play a preview, leave `listening: unreviewed` and state what remains for a listener. Do not silently turn user feedback on one take into approval of all variants.
 
 The `review` command stores `audio_sha256`, statuses, method, listened ranges, evidence, findings and untested criteria in a sidecar; prior review records are preserved. New audio revisions begin unreviewed. Status `pass` cannot be inferred from empty warnings. Source hashes protect provenance, not aesthetic quality.
+
+## Choosing a voice
+
+For the candidates of one character, before any line is made. Put them all into one call, shuffled and numbered, each at one constant gain so that loudness does not decide. Two separate calls:
+
+1. **Without the description.** Per clip: age, pitch, texture, pace, manner and accent, whether it is one person throughout, and every artifact.
+2. **With the role.** What the character is, what they must be able to do, and also a clip of every voice already chosen for the cast. Which candidates fit, which hold up in the loudest and the quietest part, which could be confused with someone else? For a new cast, compare the favourites of all characters with each other at the end.
+
+First rule out: artifacts, a voice that changes into another person, an accent that does not belong to the role, a loud or quiet part it cannot do. Then rank the rest by fit and by distance from the cast. Give the user the reason in words, not a score.
+
+## Listening to a spoken line
+
+For speech from any provider. The questions are the same for a person and for a listening tool; several lines fit into one call (12 worked). First write down for yourself what the line has to do: the feeling, the word where it changes, how strong it is, who hears it and from how far. Then ask in this order, each step in its own call, because a later step gives away the answer to an earlier one.
+
+1. **Feeling, without the script.** For every line; an ordinary one has a listener and an attitude too, and reading aloud is a fault. Shuffle the clips and reveal neither script, scene nor intention. Ask for the feeling at the start and at the end, its strength, the word where it changes, who is addressed and from how far, what the speaker does with the words (ordering, begging, mocking), which audible things show it, and every sound that is not a word. Compare the answers with your notes.
+2. **Words and takes, with the script.** For every line. For a character add their [reference](elevenlabs-voices.md#record-the-choice) as a marked clip. Ask for the words spelled as they sound, each deviation from the script, damaged starts or ends, stray sounds, what separates the takes of one line, and whether each sounds like the person in the reference.
+3. **Doubtful words, alone.** For each word that came back wrong, and for hard words in shouted or whispered lines that will ship. Have only that word played, several times, and ask which of two spellings is closer: the right one and the wrong one, without saying which is expected. Put in a take where the word is clean. If the wrong spelling wins, use another take. If the answers of two calls differ, the word is unclear: prefer a take where it is clean, and otherwise tell the user which word to listen to.
+
+Judge the acting by these points:
+
+| Point | It fits when |
+| --- | --- |
+| Spoken, not read | It sounds said to someone at that moment. Equal stress, equal pauses and the same fall at the end of every sentence are signs of reading aloud, most often in ordinary lines |
+| Feeling | Named without the script, it is what the scene needs. Anger is not contempt, and an order is not a cry of alarm |
+| Change | It turns at the intended word and still sounds like one breath of one person, not like two recordings |
+| Strength | It suits the moment up to the last word. Louder is not better, and a wounded man does not recover in mid-sentence |
+| Listener | The distance and the action can be heard: a whisper to a neighbour, a command to a troop, a call across a gap |
+| Voice | Breath, pitch, pace and tension carry the feeling, not the words alone |
+| Same person | Age, timbre and accent stay the character's, also when whispering, crying or sulking. Judge against the reference |
+
+A wrong or broken word, another feeling, a missing laugh or sob that was asked for, or a voice that sounds like someone else rules a take out. The other points rank the takes that remain. Tell the user why the chosen one won and what is still weak in it.
+
+Save the outcome for every delivered take with `review`: `method` names the listener and the steps, `findings` holds the reason and the weak points, `untested` what nobody checked. `pass` needs a finished listening without an open fault; a doubtful word stays in `findings`.
+
+Observed on 2026-12-30 with Korean v4 lines and one audio-capable model; no person checked the answers. Without a script it named the intended feeling in all 22 delivered lines. It also told startled, commanding and pleading versions of one identical sentence apart, 6 of 6, so it did not only read the words. For pronunciation the same open question was weak: asked to write down whole lines, it repaired what it heard and found only 3 of 8 faulty words. Asked about the word alone, it confirmed all 8 in that round. It also heard a wrong consonant in a chosen take that steps 1 and 2 had called clean; a later call leaned the other way, and a new take with another seed was clear.
 
 ## Playback contract
 

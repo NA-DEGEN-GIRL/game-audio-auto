@@ -83,6 +83,49 @@ def voice_directory(root, name):
     return directory
 
 
+def voice_lock(root, name):
+    lock = root / ".runtime/locks" / ("voice-" + name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    return FileLock(str(lock), timeout=0)
+
+
+def voice_choice(directory, voice_id):
+    """The latest decision about a stored voice. Without one nobody has decided; that is not a rejection."""
+    path = directory / "choice.json"
+    try:
+        saved = read_json(path) if path.is_file() else {}
+        if saved.get("voice_id") == voice_id:
+            return {key: saved[key] for key in ("status", "by", "reason", "decided_at")}
+    except (AttributeError, KeyError, ValueError):  # Edited by hand. The voice itself is still good for lines.
+        return {"status": "unreadable", "file": str(path)}
+    return {"status": "undecided"}
+
+
+def decide_voice(root: Path, name: str, status: str, by: str, reason: str):
+    """Record who chose or refused a stored voice and why, beside its unchanged manifest."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", name):
+        raise ValueError("Use the name of the voice request, for example smith-v1")
+    if not reason.strip():
+        raise ValueError("Give the reason for this decision")
+    directory = voice_directory(root, name)
+    with voice_lock(root, name):
+        if not (directory / "manifest.json").is_file():
+            raise ValueError("No stored voice with this name; an ElevenLabs preview is stored with voice-keep first")
+        profile = show_voice(root, name)
+        if profile["choice"]["status"] == "unreadable":
+            raise ValueError("The earlier decision cannot be read; repair or move aside " + profile["choice"]["file"])
+        decision = {"status": status, "by": by, "reason": reason.strip()}
+        if decision.items() <= profile["choice"].items():
+            return profile
+        path = directory / "choice.json"
+        history = []
+        if path.is_file():
+            earlier = read_json(path)
+            history = [*earlier.pop("history", []), earlier]
+        write_json(path, {"voice_id": profile["voice_id"], **decision, "decided_at": now(), "history": history})
+        return show_voice(root, name)
+
+
 def _expiry(value):
     try:
         expiry = datetime.fromisoformat(value)
@@ -216,9 +259,7 @@ def create_voice(root: Path, raw_spec: dict):
         return other.create_voice(root, raw_spec)
     spec = _spec(raw_spec)
     directory = voice_directory(root, spec["name"])
-    lock = root / ".runtime/locks" / ("voice-" + spec["name"] + ".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    with FileLock(str(lock), timeout=0):
+    with voice_lock(root, spec["name"]):
         check_request(directory, spec)
         if (directory / "manifest.json").exists():
             return show_voice(root, str(directory / "manifest.json"))
@@ -277,6 +318,8 @@ def show_voice(root: Path, name_or_path: str):
     if request.is_file() and (other := _eleven(read_json(request).get("request") or {})):
         return other.show_voice(root, directory)
     manifest_path = directory / "manifest.json"
+    if not manifest_path.is_file() and (directory / "remote.json").is_file():
+        return _unfinished(directory)
     manifest = read_json(manifest_path)
     spec = _spec(manifest["request"])
     check_request(directory, spec)
@@ -303,7 +346,25 @@ def show_voice(root: Path, name_or_path: str):
             "expire_time": seen["expire_time"], "expire_time_checked_at": seen["checked_at"],
             "expired": _expiry(seen["expire_time"]),
             "sample_audio": {**manifest["sample_audio"], "path": str(sample_path)},
-            "listening": manifest["listening"], "renewal": RENEWAL}
+            "choice": voice_choice(directory, manifest["voice_id"]), "renewal": RENEWAL}
+
+
+def _unfinished(directory):
+    """What a Gemini design that never became a local voice left behind, and what to do about it."""
+    receipt = read_json(directory / "remote.json")
+    status = receipt.get("http_status")
+    if (directory / "response.json").is_file():
+        state, advice = "archive_pending", "The voice exists. Run voice-create again with the same file; nothing is sent."
+    elif receipt["state"] == "rejected" and status and status < 500:
+        state, advice = "rejected", ("Google refused this design and stored nothing. Correct the description or the "
+                                     "access and send it under a new name.")
+    else:
+        state, advice = "unknown", ("The outcome is unclear. Look for this display name in gemini-voices before "
+                                    "sending the design under a new name.")
+    return {"name": directory.name, "provider": "gemini", "state": state,
+            "display_name": receipt.get("request", {}).get("voice", {}).get("display_name"),
+            "unresolved": {"advice": advice, **{key: receipt.get(key) for key in (
+                "started_at", "http_status", "failure_type")}}}
 
 
 def _last_seen_expiry(directory, manifest):
@@ -336,13 +397,18 @@ def record_expiry(root: Path, voice_id: str, expire_time):
 def voice_for_synthesis(root: Path, voice_id: str):
     """Bind locally registered identity to generation; external IDs return None.
 
-    Google is asked, read-only, only once the last known expiry has passed.
+    A job needs just the stored voice, not its previews or the decision about it, which may change later.
     """
+    profile = _usable_voice(root, voice_id)
+    return profile and {key: value for key, value in profile.items() if key not in ("previews", "choice")}
+
+
+def _usable_voice(root, voice_id):
+    """Google is asked, read-only, only once the last known expiry has passed."""
     path = _local_manifest(root, voice_id)
     if not path:
         return None
     profile = show_voice(root, str(path))
-    profile.pop("previews", None)  # Only ElevenLabs profiles list them; a job needs just the kept voice.
     if not profile.get("expired"):  # ElevenLabs voices have no expiry.
         return profile
     settings = load_settings(root)

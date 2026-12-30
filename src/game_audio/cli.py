@@ -59,6 +59,13 @@ def parser():
     keep = sub.add_parser("voice-keep", help="Store one ElevenLabs preview as a permanent character voice")
     keep.add_argument("name")
     keep.add_argument("--preview", type=int, required=True)
+    keep.add_argument("--as", dest="new_name", metavar="NEW_NAME",
+                      help="Store another preview of a design under its own name, beside the voice already kept")
+    decide = sub.add_parser("voice-decide", help="Record who chose or refused a stored voice, and why")
+    decide.add_argument("name")
+    decide.add_argument("--status", choices=["trial", "accepted", "rejected"], required=True)
+    decide.add_argument("--by", choices=["user", "agent"], required=True)
+    decide.add_argument("--reason", required=True)
     voice_show = sub.add_parser("voice-show", help="Inspect a saved character voice without a remote call")
     voice_show.add_argument("name_or_path")
     history = sub.add_parser("history", help="Read existing generation history")
@@ -137,7 +144,10 @@ def execute(args):
         return plan_voice(root, spec) if command == "voice-plan" else create_voice(root, spec)
     if command == "voice-keep":
         from .elevenlabs_voices import keep_voice
-        return keep_voice(root, args.name, args.preview)
+        return keep_voice(root, args.name, args.preview, args.new_name)
+    if command == "voice-decide":
+        from .character_voices import decide_voice
+        return decide_voice(root, args.name, args.status, args.by, args.reason)
     if command in ("account", "voices", "library-voices", "history", "recover-history"):
         client = ElevenLabs(root, settings)
         try:

@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -182,18 +183,34 @@ def generate_take(root, request, selection, take, settings, pending_takes):
     with FileLock(lock, timeout=3600):
         client = ElevenLabs(root, settings)
         try:
-            account = client.account()
-            remaining = account["credits_remaining"]
             estimate = current["estimated_max_credits"]
+            account = _balance(root, client, estimate)
+            remaining = account["credits_remaining"]
             if remaining is None:
                 raise ValueError("Account usage is unavailable; resolve read access before a paid request")
             if remaining <= 0 or (estimate is not None and remaining < estimate):
                 raise ValueError("Remaining ElevenLabs credits are insufficient for the planned remaining takes")
-            write_json(take / "account-before.json", {**account, "checked_at": now(),
-                       "estimated_remaining_batch_credits": estimate})
+            write_json(take / "account-before.json", {**account, "estimated_remaining_batch_credits": estimate})
             return client.generate(request, selection, take, settings.elevenlabs_output_format)
         finally:
             client.close()
+
+
+def _balance(root, client, estimate):
+    """The balance before a take, called under the ElevenLabs lock.
+
+    Reading it for every take of a long series ran into the service's rate limit. A reading is therefore used for five
+    minutes, less the highest possible cost of each take since; when that no longer covers a take, it is read again.
+    """
+    path = root / ".runtime/elevenlabs-balance.json"
+    account = read_json(path) if path.is_file() else {}
+    left = account.get("credits_remaining")
+    if estimate is None or left is None or left < estimate or time.time() - account["read_at"] > 300:
+        account = {**client.account(), "checked_at": now(), "read_at": time.time()}
+        left = account["credits_remaining"]
+    if estimate is not None and left is not None:
+        write_json(path, {**account, "credits_remaining": left - estimate})
+    return account
 
 
 def run_job(root: Path, job_id: str):

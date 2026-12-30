@@ -62,7 +62,7 @@ def test_design_created_once_receipt_first_and_archive_redacted(tmp_path, monkey
     second = voices.create_voice(tmp_path, design())
     assert first == second and len(calls) == 1
     assert first["voice_id"] == response["id"] and first["expired"] is False
-    assert first["listening"] == "unreviewed"
+    assert first["choice"] == {"status": "undecided"}
     assert response["sample_audio"]["data"] not in json.dumps(first)
     assert "private-test-gemini-key" not in "".join(p.read_text() for p in directory.glob("*.json"))
     assert read_json(directory / "response.json")["usage"] == response["usage"]
@@ -118,6 +118,10 @@ def test_uncertain_and_rejected_creation_never_reposted(tmp_path, monkeypatch, f
     assert receipt["state"] == ("unknown" if failure == "timeout" else "rejected")
     assert "private-test-gemini-key" not in json.dumps(receipt)
     assert voices.plan_voice(tmp_path, design())["state"] == "needs_reconciliation"
+    shown = voices.show_voice(tmp_path, "gregory-v1")
+    assert shown["state"] == ("rejected" if failure == "rejected" else "unknown") and "voice_id" not in shown
+    assert ("stored nothing" if failure == "rejected" else "gemini-voices") in shown["unresolved"]["advice"]
+    assert "private-test-gemini-key" not in json.dumps(shown)
 
 
 def test_saved_response_archives_after_local_failure_without_credentials_or_post(tmp_path, monkeypatch):
@@ -198,7 +202,7 @@ def test_use_moves_the_expiry_so_an_old_date_is_checked_before_blocking(tmp_path
     assert current["expired"] is False and current["expire_time"] > created["expire_time"]
     assert current["sha256"] == created["sha256"]
     assert (tmp_path / ".assets/voices/gregory-v1/manifest.json").read_bytes() == creation_record
-    assert voices.show_voice(tmp_path, "gregory-v1") == current
+    assert voices.show_voice(tmp_path, "gregory-v1") == {**current, "choice": {"status": "undecided"}}
     assert voices.voice_for_synthesis(tmp_path, created["voice_id"]) == current
     assert calls == ["POST", "GET"]  # Asked once; the new date is remembered.
     assert voices.record_expiry(tmp_path, "voice_elsewhere", current["expire_time"]) is None
@@ -253,7 +257,7 @@ def test_prefixed_provider_model_is_normalized_and_original_preserved(tmp_path, 
     assert result["model"] == "gemini-3.8-flash-tts"
     assert result["response_model"] == response["model"]
     assert voices.create_voice(tmp_path, design()) == result
-    assert voices.voice_for_synthesis(tmp_path, result["voice_id"]) == result
+    assert {**voices.voice_for_synthesis(tmp_path, result["voice_id"]), "choice": result["choice"]} == result
     assert len(calls) == 1
 
 
@@ -273,3 +277,33 @@ def test_incomplete_provider_preview_preserves_response_for_recovery(tmp_path, m
     assert len(calls) == 1
     assert (tmp_path / ".assets/voices/gregory-v1/response.json").exists()
     assert not (tmp_path / ".assets/voices/gregory-v1/manifest.json").exists()
+
+
+def test_decision_is_kept_beside_the_unchanged_voice_and_stays_out_of_jobs(tmp_path, monkeypatch):
+    mock_api(tmp_path, monkeypatch, lambda request: httpx.Response(200, json=provider_response()))
+    with pytest.raises(ValueError, match="No stored voice"):
+        voices.decide_voice(tmp_path, "gregory-v1", "trial", "agent", "deep and dry")
+    created = voices.create_voice(tmp_path, design())
+    bound = voices.voice_for_synthesis(tmp_path, created["voice_id"])
+    for wrong in ({"name": "../x"}, {"reason": "  "}):
+        with pytest.raises(ValueError):
+            voices.decide_voice(tmp_path, **{"name": "gregory-v1", "status": "trial", "by": "agent",
+                                             "reason": "deep and dry", **wrong})
+    trial = voices.decide_voice(tmp_path, "gregory-v1", "trial", "agent", " deep and dry ")
+    assert trial["choice"].items() >= {"status": "trial", "by": "agent", "reason": "deep and dry"}.items()
+    assert voices.decide_voice(tmp_path, "gregory-v1", "trial", "agent", "deep and dry") == trial
+    final = voices.decide_voice(tmp_path, "gregory-v1", "accepted", "user", "골랐음")
+    assert (final["choice"]["status"], final["sha256"]) == ("accepted", created["sha256"])
+    assert voices.show_voice(tmp_path, "gregory-v1") == final
+    path = tmp_path / ".assets/voices/gregory-v1/choice.json"
+    saved = read_json(path)
+    assert [(entry["status"], "history" in entry) for entry in saved["history"]] == [("trial", False)]
+    assert voices.voice_for_synthesis(tmp_path, created["voice_id"]) == bound
+    path.write_text(json.dumps({**saved, "voice_id": "voice_elsewhere"}), encoding="utf-8")
+    assert voices.show_voice(tmp_path, "gregory-v1")["choice"] == {"status": "undecided"}
+    for broken in ("{", "[]", json.dumps({"voice_id": created["voice_id"]})):
+        path.write_text(broken, encoding="utf-8")
+        assert voices.show_voice(tmp_path, "gregory-v1")["choice"]["status"] == "unreadable"
+        assert voices.voice_for_synthesis(tmp_path, created["voice_id"]) == bound
+        with pytest.raises(ValueError, match="cannot be read"):
+            voices.decide_voice(tmp_path, "gregory-v1", "rejected", "user", "너무 낮음")

@@ -1,0 +1,23 @@
+:root { color-scheme: light dark; --bg: #f1efe9; --surface: #fbfaf7; --ink: #211d18; --muted: #6a6258; --line: #d8d2c6; --mark: #7a4b12; --wrong: #ab2346; }
+@media (prefers-color-scheme: dark) { :root { --bg: #181512; --surface: #221e1a; --ink: #ece6dc; --muted: #a59b8d; --line: #393229; --mark: #dfa968; --wrong: #ff93a9; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0 auto; max-width: 860px; padding: 40px 24px 72px; background: var(--bg); color: var(--ink); font: 16px/1.6 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 32px; line-height: 1.25; letter-spacing: -0.02em; }
+h2 { font-size: 24px; line-height: 1.35; margin-top: 44px; }
+h3 { font-size: 16px; }
+header p { margin: 8px 0; }
+label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+input { width: 18px; height: 18px; accent-color: var(--mark); }
+article { margin-top: 14px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; }
+.muted { color: var(--muted); font-size: 14px; }
+.said { font-size: 18px; }
+.tag { color: var(--mark); font: 14px/1.5 Consolas, "Malgun Gothic", monospace; }
+.takes { display: flex; flex-wrap: wrap; gap: 8px; }
+.takes button { font: inherit; font-weight: 700; color: inherit; background: none; border: 1px solid var(--muted); border-radius: 8px; padding: 8px 16px; min-width: 88px; min-height: 44px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.takes button:hover { border-color: var(--mark); }
+.takes button.on { background: var(--mark); border-color: var(--mark); color: var(--bg); }
+:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+#status { min-height: 26px; margin-top: 16px; color: var(--muted); }
+#status.error { color: var(--wrong); }

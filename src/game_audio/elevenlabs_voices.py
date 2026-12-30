@@ -4,6 +4,7 @@ import base64
 import binascii
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -11,7 +12,14 @@ import httpx
 from filelock import FileLock
 from pydantic import Field, field_validator, model_validator
 
-from .character_voices import check_request, portable_name, spec_hash, voice_directory
+from .character_voices import (
+    check_request,
+    portable_name,
+    spec_hash,
+    voice_choice,
+    voice_directory,
+    voice_lock,
+)
 from .config import credential, load_settings
 from .elevenlabs import ElevenLabs, UnknownSubmission
 from .models import StrictModel
@@ -25,6 +33,13 @@ UNKNOWN = {
               "billed: compare the credits with account, and ask the user before sending it under another name",
     KEEP: "Storing the voice has no confirmed answer. Run voice-keep again with the same preview: it looks for the "
           "voice in the account first and sends again only if it is not there",
+}
+FINISH = ("The voice is stored in the account, but its local record is not finished. Run voice-keep again with the "
+          "same preview; nothing is sent")
+UNRESOLVED = {
+    "previews_unknown": (PREVIEWS, UNKNOWN[PREVIEWS]),
+    "keep_unknown": (KEEP, UNKNOWN[KEEP]),
+    "archive_pending": (KEEP, FINISH),
 }
 
 
@@ -92,7 +107,7 @@ def plan_voice(root: Path, raw_spec: dict):
     check_request(directory, spec)
     state, blockers = _state(directory), []
     if state in ("previews_unknown", "keep_unknown"):
-        blockers.append(UNKNOWN[PREVIEWS if state == "previews_unknown" else KEEP])
+        blockers.append(UNRESOLVED[state][1])
     if state == "new":
         settings = load_settings(root)
         if settings.mode == "only_local":
@@ -161,7 +176,7 @@ def _previews(directory):
             raise ValueError("Saved previews are incomplete; reconcile them without another POST")
         path = directory / f"preview-{number}.mp3"
         if not path.exists():
-            temporary = path.with_suffix(".tmp")
+            temporary = path.with_suffix(f".{uuid.uuid4().hex}.tmp")  # The candidate page reads without a lock.
             temporary.write_bytes(data)
             os.replace(temporary, path)
         elif path.read_bytes() != data:
@@ -173,9 +188,19 @@ def _previews(directory):
     return result
 
 
-def show_voice(root: Path, directory: Path):
-    spec = _spec(read_json(directory / "request.json")["request"])
+def _saved_spec(directory):
+    raw = read_json(directory / "request.json")["request"]
+    if raw.get("provider") != "elevenlabs":
+        raise ValueError("A Gemini voice is stored when it is created; it has no previews to keep")
+    spec = _spec(raw)
+    if spec["name"] != directory.name:
+        raise ValueError(f"This folder holds the voice {spec['name']}; give it that name again")
     check_request(directory, spec)
+    return spec
+
+
+def show_voice(root: Path, directory: Path):
+    spec = _saved_spec(directory)
     summary = {"name": spec["name"], "provider": "elevenlabs", "state": _state(directory),
                "display_name": spec["display_name"], "previews": []}
     ids = {}
@@ -183,11 +208,14 @@ def show_voice(root: Path, directory: Path):
         for item in _previews(directory):
             ids[item["preview"]] = item.pop("generated_voice_id")
             summary["previews"].append(item)
-    unresolved = {"previews_unknown": PREVIEWS, "keep_unknown": KEEP}.get(summary["state"])
-    if unresolved:
-        record = _receipt(directory, unresolved)
-        summary["unresolved"] = {"advice": UNKNOWN[unresolved], **{key: record.get(key) for key in (
+    if summary["state"] in UNRESOLVED:
+        attempt, advice = UNRESOLVED[summary["state"]]
+        record = _receipt(directory, attempt)
+        summary["unresolved"] = {"advice": advice, **{key: record.get(key) for key in (
             "started_at", "http_status", "request-id", "failure_type")}}
+        if attempt == KEEP:
+            tried = record["request"]["generated_voice_id"]
+            summary["unresolved"]["preview"] = next((n for n, voice in ids.items() if voice == tried), None)
     if summary["state"] != "archived":
         return summary
     path = directory / "manifest.json"
@@ -197,20 +225,14 @@ def show_voice(root: Path, directory: Path):
         raise ValueError("Voice profile differs from its saved request or provider response")
     return {**summary, "voice_id": manifest["voice_id"], "design_model": manifest["model"],
             "kept_preview": manifest["kept_preview"], "manifest": str(path), "sha256": digest(path),
-            "listening": manifest["listening"]}
-
-
-def _locked(root, name):
-    lock = root / ".runtime/locks" / ("voice-" + name + ".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    return FileLock(str(lock), timeout=0)
+            "choice": voice_choice(directory, manifest["voice_id"])}
 
 
 def create_voice(root: Path, raw_spec: dict):
     """Make the previews once. Nothing is stored in the account until keep_voice."""
     spec = _spec(raw_spec)
     directory = voice_directory(root, spec["name"])
-    with _locked(root, spec["name"]):
+    with voice_lock(root, spec["name"]):
         _settle(directory)
         planned = plan_voice(root, spec)
         if not planned["ready"]:
@@ -257,49 +279,115 @@ def _find_kept(client, directory):
     return record["state"] == "received"
 
 
-def keep_voice(root: Path, name: str, preview: int):
-    """Store the chosen preview as a permanent voice. It takes one of the account's voice slots."""
-    if not re.fullmatch(NAME, name):
-        raise ValueError("Use the name of the voice request, for example smith-v1")
+def _saved_design(root, name):
     directory = voice_directory(root, name)
-    with _locked(root, name):
-        if not (directory / "request.json").is_file():
-            raise ValueError("No voice request with this name; run voice-create first")
-        spec = _spec(read_json(directory / "request.json")["request"])
-        check_request(directory, spec)
-        _settle(directory)
-        state = _state(directory)
-        if state in ("new", "previews_unknown"):
-            raise ValueError("There are no confirmed previews to choose from; see voice-show")
-        choices = {p["preview"]: p["generated_voice_id"] for p in _previews(directory)}
-        if preview not in choices:
-            raise ValueError(f"Choose one of the previews {sorted(choices)}")
-        earlier = _receipt(directory, KEEP)
-        if earlier and earlier["state"] != "rejected" and earlier["request"]["generated_voice_id"] != choices[preview]:
-            raise ValueError("Another preview was already chosen under this name; make a new voice for this one")
-        if state in ("choose_preview", "keep_unknown"):
-            settings = load_settings(root)
-            if settings.mode == "only_local":
-                raise ValueError("Only-local mode blocks storing a voice")
-            client = ElevenLabs(root, settings)
-            try:
-                if not (state == "keep_unknown" and _find_kept(client, directory)):
-                    account = client.account()
-                    used, limit = account["voice_slots_used"], account["voice_limit"]
-                    if used is not None and limit is not None and used >= limit:
-                        raise ValueError(f"All {limit} voice slots are used; the user must free one on ElevenLabs")
-                    _post(client, directory, KEEP, "/v1/text-to-voice",
-                          {"voice_name": spec["display_name"], "voice_description": spec["prompt"],
-                           "generated_voice_id": choices[preview]})
-            finally:
-                client.close()
-        if not (directory / "manifest.json").exists():
-            voice_id = _response(directory, KEEP).get("voice_id")
-            if not isinstance(voice_id, str) or not voice_id.isalnum():
-                raise ValueError("Saved response has no voice ID; reconcile it without another POST")
-            write_json(directory / "manifest.json", {
-                "schema_version": 1, "name": name, "provider": "elevenlabs", "voice_id": voice_id,
-                "type": "remixed" if spec["base_voice"] else "designed", "model": spec["model"],
-                "display_name": spec["display_name"], "request": spec, "request_sha256": spec_hash(spec),
-                "kept_preview": preview, "archived_at": now(), "listening": "unreviewed"})
-        return show_voice(root, directory)
+    if not (directory / "request.json").is_file():
+        raise ValueError("No voice request with this name; run voice-create first")
+    spec = _saved_spec(directory)
+    _settle(directory)
+    if _state(directory) in ("new", "previews_unknown"):
+        raise ValueError("There are no confirmed previews to choose from; see voice-show")
+    return directory, spec
+
+
+def _chosen(directory, preview):
+    choices = {p["preview"]: p["generated_voice_id"] for p in _previews(directory)}
+    if preview not in choices:
+        raise ValueError(f"Choose one of the previews {sorted(choices)}")
+    return choices[preview]
+
+
+def _refuse_second_record(root, directory, generated_voice_id):
+    """One preview is one voice in the account; two local names for it would hide that."""
+    for path in (root / ".assets/voices").glob("*/" + KEEP):
+        record = _receipt(path.parent, KEEP)
+        if (path.parent.name != directory.name and record["state"] != "rejected"
+                and record["request"]["generated_voice_id"] == generated_voice_id):
+            stored = (path.parent / "manifest.json").is_file()
+            raise ValueError(f"This preview already belongs to {path.parent.name}; "
+                             + ("use that voice" if stored else "finish storing it there, see voice-show"))
+
+
+def _copy_design(root, name, preview, new_name):
+    """Give another preview of a design its own name, from the saved answer and without a new design."""
+    source, spec = _saved_design(root, name)
+    generated = _chosen(source, preview)
+    target = voice_directory(root, new_name)
+    _refuse_second_record(root, target, generated)
+    copy = {**spec, "name": new_name}
+    check_request(target, copy)
+    answer = _answer(source, PREVIEWS).read_bytes()
+    checksum = _receipt(source, PREVIEWS)["response_sha256"]
+    if (target / "request.json").is_file():
+        record = _receipt(target, PREVIEWS) or {}
+        if (record.get("copied_from"), record.get("response_sha256")) != (name, checksum):
+            raise ValueError("This name already belongs to another design; use a new name")
+        return
+    if target.is_dir():
+        target.rmdir()  # Empty, or check_request had refused it; Windows does not rename onto it.
+    # The folder appears complete or not at all: a half-made one would look like a design still to be paid for.
+    draft = target.with_name(".copy-" + new_name)
+    write_json(draft / "request.json", {"request": copy, "sha256": spec_hash(copy)})
+    _answer(draft, PREVIEWS).write_bytes(answer)
+    write_json(draft / PREVIEWS, {"state": "received", "provider": "elevenlabs", "copied_from": name,
+                                  "copied_at": now(), "response_sha256": checksum})
+    draft.rename(target)
+
+
+def keep_voice(root: Path, name: str, preview: int, new_name: str | None = None):
+    """Store the chosen preview as a permanent voice. It takes one of the account's voice slots.
+
+    With new_name another preview of the same design is stored beside the one already kept.
+    """
+    if not all(re.fullmatch(NAME, value) for value in (name, name if new_name is None else new_name)):
+        raise ValueError("Use the name of the voice request, for example smith-v1")
+    if new_name:
+        portable_name(new_name)
+    if new_name == name:
+        raise ValueError("--as needs a name other than that of the design")
+    # One at a time for all names: two copies of a design hold the same previews and share the free voice slots.
+    with FileLock(str(root / ".runtime/locks/voices.lock"), timeout=300), voice_lock(root, name):
+        if new_name is None:
+            return _keep(root, name, preview)
+        with voice_lock(root, new_name):
+            _copy_design(root, name, preview, new_name)
+            return _keep(root, new_name, preview)
+
+
+def _keep(root, name, preview):
+    directory, spec = _saved_design(root, name)
+    generated = _chosen(directory, preview)
+    earlier = _receipt(directory, KEEP)
+    if earlier and earlier["state"] != "rejected" and earlier["request"]["generated_voice_id"] != generated:
+        raise ValueError("Another preview was already chosen under this name; to store this one as well, "
+                         "run voice-keep with --as and a new name")
+    state = _state(directory)
+    if state in ("choose_preview", "keep_unknown"):
+        _refuse_second_record(root, directory, generated)
+        settings = load_settings(root)
+        if settings.mode == "only_local":
+            raise ValueError("Only-local mode blocks storing a voice")
+        client = ElevenLabs(root, settings)
+        try:
+            if not (state == "keep_unknown" and _find_kept(client, directory)):
+                account = client.account()
+                used, limit = account["voice_slots_used"], account["voice_limit"]
+                if used is not None and limit is not None and used >= limit:
+                    raise ValueError(f"All {limit} voice slots are used; the user must free one on ElevenLabs")
+                label = spec["display_name"]
+                if _receipt(directory, PREVIEWS).get("copied_from"):  # Two voices of one design in the account.
+                    label = f"{label[:97 - len(name)]} ({name})"
+                _post(client, directory, KEEP, "/v1/text-to-voice",
+                      {"voice_name": label, "voice_description": spec["prompt"], "generated_voice_id": generated})
+        finally:
+            client.close()
+    if not (directory / "manifest.json").exists():
+        voice_id = _response(directory, KEEP).get("voice_id")
+        if not isinstance(voice_id, str) or not voice_id.isalnum():
+            raise ValueError("Saved response has no voice ID; reconcile it without another POST")
+        write_json(directory / "manifest.json", {
+            "schema_version": 1, "name": name, "provider": "elevenlabs", "voice_id": voice_id,
+            "type": "remixed" if spec["base_voice"] else "designed", "model": spec["model"],
+            "display_name": spec["display_name"], "request": spec, "request_sha256": spec_hash(spec),
+            "kept_preview": preview, "archived_at": now(), "listening": "unreviewed"})
+    return show_voice(root, directory)

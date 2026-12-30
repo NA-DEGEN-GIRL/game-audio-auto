@@ -6,11 +6,19 @@ import httpx
 
 from .config import credential
 from .models import GenerateRequest, Settings
-from .remote_retries import begin_attempt, error_code, finish_attempt, retryable, transient
+from .remote_retries import (
+    begin_attempt,
+    error_code,
+    finish_attempt,
+    retry_after_seconds,
+    retryable,
+    transient,
+)
 from .storage import digest, now, read_json, write_json
 
 API = "https://api.elevenlabs.io"
 LIBRARY_PAGES = 6
+READS = 5  # Tries for a request that only reads. It costs nothing, and a series of jobs can meet the rate limit here.
 
 
 class UnknownSubmission(RuntimeError):
@@ -31,7 +39,12 @@ class ElevenLabs:
         self.client.close()
 
     def get(self, endpoint, params=None):
-        response = self.client.get(endpoint, params=params)
+        for attempt in range(1, READS + 1):
+            response = self.client.get(endpoint, params=params)
+            wait = max(2 ** attempt, retry_after_seconds(response.headers.get("retry-after")))
+            if attempt == READS or wait > 60 or not transient(response.status_code, error_code(response)):
+                break
+            time.sleep(wait)
         if response.status_code != 200:
             raise ValueError(f"ElevenLabs read-only request returned HTTP {response.status_code}")
         return response.json()
@@ -109,8 +122,9 @@ class ElevenLabs:
             body = {"text": request.prompt, "model_id": model, "seed": request.seed}
             if model != "eleven_multilingual_v2":
                 body["language_code"] = request.language
-            if request.stability is not None:
-                body["voice_settings"] = {"stability": request.stability}
+            settings = {"stability": request.stability, "similarity_boost": request.similarity}
+            if settings := {key: value for key, value in settings.items() if value is not None}:
+                body["voice_settings"] = settings
         else:
             endpoint = "/v1/music"
             body = {"prompt": request.prompt, "model_id": model,
