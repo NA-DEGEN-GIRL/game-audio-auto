@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import shutil
@@ -85,6 +86,42 @@ def capabilities(root: Path, settings: Settings):
     }
 
 
+def list_credits(model, text, seconds=None):
+    """ElevenLabs' documented credits for one take; None for music, which has no estimate here."""
+    if model in SFX_MODELS:
+        return seconds * 40
+    if model.startswith("music"):
+        return None
+    return len(text) * (0.5 if model in HALF_PRICE_SPEECH else 1)
+
+
+def billed_share(root: Path, model: str, wanted=20, look_back=300):
+    """Credits really billed per listed credit: the highest of this model's latest receipts, or 1 without any.
+
+    Accounts are billed differently. Here speech cost 0.27 of the list, so the list alone refused fitting limits.
+    """
+    folder = root / ".assets/jobs"
+    if not folder.is_dir():
+        return 1.0
+    with os.scandir(folder) as entries:
+        latest = sorted((e for e in entries if e.name.endswith(".json")), key=lambda e: -e.stat().st_mtime)
+    shares = []
+    for entry in latest[:look_back]:
+        job = read_json(Path(entry.path))
+        selection = job.get("selection") or {}
+        if (selection.get("provider"), selection.get("model")) != ("elevenlabs", model):
+            continue
+        for path in Path(job["revision"]).glob("take-*/remote.json"):
+            receipt = read_json(path)
+            sent = receipt.get("request", {})
+            listed = list_credits(model, sent.get("text", ""), sent.get("duration_seconds"))
+            if receipt.get("character-cost") and listed:
+                shares.append(float(receipt["character-cost"]) / listed)
+        if len(shares) >= wanted:
+            break
+    return max(shares, default=1.0)
+
+
 def voice_owner(voice_id):
     """ElevenLabs IDs are 20 letters and digits, stored Gemini voices start with voice_. Other IDs do not tell."""
     if not voice_id:
@@ -139,7 +176,7 @@ def select_provider(root: Path, request: GenerateRequest, settings: Settings):
 def plan(root: Path, request: GenerateRequest, settings: Settings):
     provider, model, reason = select_provider(root, request, settings)
     blockers = []
-    estimated_credits = None
+    estimated_credits = share = None
     music_eligibility = None
     character_voice = None
     if provider == HUB_SOUNDGEN:
@@ -155,7 +192,6 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
                 raise ValueError("ElevenLabs SFX duration must be 0.5–30 seconds")
             if model not in SFX_MODELS:
                 raise ValueError("Select eleven_text_to_sound_v3, or eleven_text_to_sound_v2 until its removal")
-            estimated_credits = int(request.duration_seconds * 40 * request.variants + 0.999)
         elif request.kind == "dialogue":
             if not request.voice_id:
                 blockers.append("Select a voice_id: library-voices finds native speakers, voice-create makes a new voice")
@@ -177,10 +213,6 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
                 raise ValueError("TTS cannot guarantee duration; omit duration_seconds and inspect the result")
             if model not in (*TAGGED_SPEECH, "eleven_multilingual_v2", "eleven_flash_v2_5"):
                 raise ValueError("Select a supported ElevenLabs TTS model")
-            # Upper estimate at the normal rate. Real takes were billed about 0.28 credits per character, tags included.
-            characters = len(request.prompt)
-            estimated_credits = request.variants * (
-                (characters + 1) // 2 if model in HALF_PRICE_SPEECH else characters)
         else:
             evidence = request.music_eligibility_evidence or (
                 settings.elevenlabs_music_evidence if settings.elevenlabs_music_eligible else "")
@@ -196,12 +228,15 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
                                  "plugin model IDs are not REST model IDs")
             if request.bpm or request.key:
                 raise ValueError("For Eleven Music, include BPM/key in the prompt; they are not exact API controls")
+        listed = list_credits(model, request.prompt, request.duration_seconds)
+        if listed is not None:
+            share = billed_share(root, model)
+            estimated_credits = request.variants * math.ceil(round(listed * share, 6))
         if request.max_credits is not None:
             if estimated_credits is None:
                 blockers.append("This adapter cannot enforce a credit estimate for music; resolve the budget first")
-            elif estimated_credits * (1 + request.max_retries) > request.max_credits:
-                blockers.append("Estimated batch credits including retry allowance exceed max_credits; "
-                                "reduce variants or max_retries")
+            elif estimated_credits > request.max_credits:
+                blockers.append(f"Estimated {estimated_credits} credits exceed max_credits; reduce variants")
     else:
         if model not in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
             raise ValueError("Select gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts")
@@ -249,7 +284,9 @@ def plan(root: Path, request: GenerateRequest, settings: Settings):
                          if provider == "gemini" else
                          [f"{model} is removed by ElevenLabs on {RETIRING_MODELS[model]}"]
                          if model in RETIRING_MODELS else [],
-        "estimate_note": "Local estimate at normal rates, not a server-side spending guarantee. A library voice "
-                         "with a rate above 1 costs that many times more; inspect actual usage",
+        "billed_share": share,
+        "estimate_note": "Local estimate: listed credits times billed_share, the highest share this account was "
+                         "really billed in its latest takes of this model (1 without any). max_credits is checked "
+                         "again before every attempt. A library voice with a rate above 1 costs that many times more",
         "ready": not blockers, "blockers": blockers,
     }

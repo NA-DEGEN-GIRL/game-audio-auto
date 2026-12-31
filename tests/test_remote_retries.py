@@ -238,12 +238,61 @@ def test_response_receipt_crash_after_retry_recovers_without_new_post(tmp_path, 
         client.close()
 
 
-def test_plan_includes_retry_allowance_in_credit_budget(tmp_path, monkeypatch):
+def test_credit_limit_compares_the_requested_takes_and_reports_the_worst_case(tmp_path, monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-secret")
     request = GenerateRequest(name="hit", kind="sfx", provider="elevenlabs", prompt="impact",
                               duration_seconds=1, max_credits=80)
-    bounded = plan(tmp_path, request, Settings())
-    assert bounded["estimated_credits"] == 40 and bounded["estimated_max_credits"] == 120
-    assert not bounded["ready"] and bounded["max_remote_calls"] == 3
-    single_retry = plan(tmp_path, request.model_copy(update={"max_retries": 1}), Settings())
-    assert single_retry["ready"] and single_retry["estimated_max_credits"] == 80
+    fits = plan(tmp_path, request, Settings())
+    assert fits["ready"] and fits["estimated_credits"] == 40 and fits["estimated_max_credits"] == 120
+    assert fits["max_remote_calls"] == 3 and fits["billed_share"] == 1
+    assert not plan(tmp_path, request.model_copy(update={"variants": 3}), Settings())["ready"]
+
+
+def test_estimate_learns_what_this_account_is_billed(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-secret")
+
+    def finished(number, model, text, cost):
+        revision = tmp_path / f".assets/audio/line/r{number}"
+        write_json(revision / "take-001/remote.json", {"model": model, "request": {"text": text}, **cost})
+        write_json(tmp_path / f".assets/jobs/j{number}.json", {"revision": str(revision), "selection": {
+            "provider": "elevenlabs", "model": model}})
+
+    line = GenerateRequest(name="line", kind="dialogue", provider="elevenlabs", voice_id="a" * 20, prompt="가" * 45,
+                           variants=3, max_credits=100)
+    finished(1, "eleven_v3", "가" * 100, {"character-cost": "10"})  # Another model says nothing about this one.
+    finished(2, "eleven_v4", "가" * 100, {})
+    assert plan(tmp_path, line, Settings())["estimated_credits"] == 135
+    finished(3, "eleven_v4", "가" * 100, {"character-cost": "27"})
+    finished(4, "eleven_v4", "가" * 50, {"character-cost": "14"})
+    learned = plan(tmp_path, line, Settings())
+    assert learned["ready"] and learned["billed_share"] == 0.28 and learned["estimated_credits"] == 39
+
+
+def test_no_attempt_is_sent_that_could_pass_the_credit_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-secret")
+    monkeypatch.setattr(remote_retries.time, "sleep", lambda seconds: None)
+    line = GenerateRequest(name="line", kind="dialogue", provider="elevenlabs", voice_id="a" * 20, prompt="가" * 40,
+                           variants=2, max_credits=100)
+    selected, calls = plan(tmp_path, line, Settings()), []
+    answers = [httpx.Response(500), httpx.Response(200, content=b"mp3", headers={"character-cost": "11"})]
+
+    def handler(req):
+        calls.append(req)
+        return answers[len(calls) - 1]
+
+    client = ElevenLabs(tmp_path, Settings(), transport=httpx.MockTransport(handler))
+    takes = [tmp_path / "revision" / f"take-{number:03}" for number in (1, 2, 3)]
+    for take in takes:
+        take.mkdir(parents=True)
+    try:
+        for take in takes[:1]:
+            assert client.generate(line, selected, take, "mp3_44100_128")[1]["character-cost"] == "11"
+        answers.append(httpx.Response(500))  # 40 unclear and 11 billed: one more attempt fits, a second does not.
+        with pytest.raises(ValueError, match="max_credits"):
+            client.generate(line, selected, takes[1], "mp3_44100_128")
+        assert len(calls) == 3 and read_json(takes[1] / "remote.json")["state"] == "retryable_failure"
+        with pytest.raises(ValueError, match="max_credits"):
+            client.generate(line, selected, takes[2], "mp3_44100_128")
+        assert len(calls) == 3 and not (takes[2] / "remote.json").exists()
+    finally:
+        client.close()

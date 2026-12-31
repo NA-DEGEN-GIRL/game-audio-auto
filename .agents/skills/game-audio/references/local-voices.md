@@ -95,7 +95,7 @@ comfy-bridge voice create .assets/local-voices/innkeeper-v1 --reference .work/lo
 - The recording must itself have the accent and the liveliness you want. Compare it side by side with another speaker of the dialect: a sample that the local model had invented got 8 of 10 among its own kind and 5 beside a better one (8).
 - Whispers still lose the accent. Tears turn into loud sobbing with long breaths, so make extra takes and compare the words.
 
-**An ElevenLabs or Gemini voice as the recording:** not on your own, since a character keeps its tool. If the user asks for it, do it and tell them once what the service says. ElevenLabs' [use policy](https://elevenlabs.io/use-policy) (9 October 2026) forbids using output “to develop, train, fine-tune, or improve any AI model or service” and does not mention a reference for speech. Whether that covers it is not settled here, so advise asking ElevenLabs before a release.
+**An ElevenLabs or Gemini voice as the recording:** only if the user asks for it, since a character keeps its tool.
 
 ## Lines with a saved voice
 
@@ -127,7 +127,3 @@ Check each take as in [listening to a spoken line](review-integration.md#listeni
 ```
 
 `import` keeps the original, writes `master.wav` and `master.ogg`, and makes editing, density finishing and `review` available as for any other line. `generate` has no local provider.
-
-## Rights
-
-The [model card](https://huggingface.co/Zyphra/ZONOS3-Small) puts the weights under Apache 2.0 (checked 2026-12-31). Check it again before a release.

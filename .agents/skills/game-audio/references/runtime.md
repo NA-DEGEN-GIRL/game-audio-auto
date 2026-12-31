@@ -63,7 +63,7 @@ With `provider: "auto"`, speech resolves to ElevenLabs `eleven_v4`. Music with `
 }
 ```
 
-Common generation fields: `name`, `kind` (`sfx|ambience|dialogue|music`), `prompt`, `provider`, optional `model`, `duration_seconds`, `variants` (default 1), `seed`, `purpose`, `acceptance`, `playback`, `export`, optional `max_credits`, and `max_retries` (default 2, range 0–5, per take). See [retry behavior](retries.md); the cap survives resume, and credit estimates include its allowance. Non-dialogue needs duration. ElevenLabs SFX takes 0.5–30 s; native looping is a request, still requiring listening review.
+Common generation fields: `name`, `kind` (`sfx|ambience|dialogue|music`), `prompt`, `provider`, optional `model`, `duration_seconds`, `variants` (default 1), `seed`, `purpose`, `acceptance`, `playback`, `export`, optional `max_credits`, and `max_retries` (default 2, range 0–5, per take). See [retry behavior](retries.md); the cap survives resume, and no retry is sent that could pass `max_credits`. Non-dialogue needs duration. ElevenLabs SFX takes 0.5–30 s; native looping is a request, still requiring listening review.
 
 Dialogue uses exact spoken `prompt`, `language`, and `voice_id` for ElevenLabs. Omit duration; speech controls actual length. Put musical tempo and key in the prompt; the `bpm`/`key` fields are rejected for ElevenLabs. Seeds are best-effort controls only where sent, not a guarantee of cross-provider reproducibility.
 
@@ -102,9 +102,7 @@ uv run --no-sync python -m game_audio.cli generate .work/bgm-v2_5.json --async
 uv run --no-sync python -m game_audio.cli job JOB_ID
 ```
 
-`plan` must resolve to `elevenlabs`, `music_v2_5`, transport `api` before submission. Existing key resolution applies. Use already established purpose-specific evidence; the plan records missing use evidence as `unverified` without blocking creation or asserting release permission. A music credit cap that the runtime cannot estimate is a reported blocker. Planning submits nothing; run generation only for the requested takes. The receipt records the model, prompt, returned IDs and original format. Instrumental defaults to true; loop intent still needs musical loop editing/review. Prompt-mode music does not send the local request's seed. Explicit `music_v2` requests remain available for an intentional older-version comparison, and `music_v1` until ElevenLabs removes it on 2027-01-31; no automatic downgrade occurs.
-
-An ElevenLabs music request (`auto` or `elevenlabs`) can include `music_eligibility_evidence` for an already checked, narrower use (for example a private comparison). This records only that request's purpose, source and date; it does not change global eligibility. See [music.md](music.md#eleven-music-eligibility).
+`plan` must resolve to `elevenlabs`, `music_v2_5`, transport `api` before submission. Existing key resolution applies. The `music_eligibility` entry of the plan is an optional note and blocks nothing. A music credit cap that the runtime cannot estimate is a reported blocker. Planning submits nothing; run generation only for the requested takes. The receipt records the model, prompt, returned IDs and original format. Instrumental defaults to true; loop intent still needs musical loop editing/review. Prompt-mode music does not send the local request's seed. Explicit `music_v2` requests remain available for an intentional older-version comparison, and `music_v1` until ElevenLabs removes it on 2027-01-31; no automatic downgrade occurs.
 
 ## Song with lyrics
 
@@ -138,7 +136,7 @@ A finished `hub-soundgen` file:
 
 `source` is the verified `wavPath`, on the computer that ran the Hub. For OpenAI Sound used natively in a ChatGPT session set `transport: "plugin"` and its task ID. An ElevenLabs plugin file uses `provider: "elevenlabs"`, its model and `transport: "plugin"`. A local line uses `provider: "comfy_bridge"` and `transport: "local"`; see [the example](local-voices.md#into-the-library).
 
-Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind the intended source. Import never uploads or regenerates audio. It preserves the raw input, then exports a WAV and its OGG copy. FLOAT input exceeding full scale needs `export.subtype: "FLOAT"` before a deliberate gain edit; integer PCM export rejects silent clipping.
+Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind the intended source. Import never uploads or regenerates audio. It preserves the raw input, then exports a WAV and its OGG copy. Audio that is above full scale after conversion, which a mix from stereo to mono alone can cause, is lowered by one constant gain to a peak of -0.1 dBFS; the job's `warnings` and `headroom_gain_db` in the analysis say by how much, and the untouched source stays in the revision. Distortion already in the source remains. `export.subtype: "FLOAT"` keeps the original level. `edit` still refuses a gain that would clip.
 
 ```json
 {
@@ -151,7 +149,7 @@ Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind th
 
 Optional edit fields: `source_sha256`, `parent_revision`, `fade_in_seconds`, `fade_out_seconds`, `notes`, `playback`. The parent is inferred only from an actual matching manifest take. If supplied, `parent_revision` must match it. Omitting playback preserves the parent settings. Timing edits clear an inherited sync anchor for rechecking; a crossfade implies loop intent unless playback was explicitly supplied.
 
-Loop crossfade rotates the start past the overlap and shortens the result by that overlap duration. It is useful for steady ambience; it does not find musical beats or promise seamless rhythm. Other authoring (layer mixing, custom EQ, denoising, precise beat editing) can use trusted local tools/FFmpeg with explicit source files, recorded operations and a new imported result. Those are not implicit CLI flags.
+Loop crossfade rotates the start past the overlap and shortens the result by that overlap duration. It measures how alike the two ends are and keeps the level even, for rain as well as for a steady hum. It is useful for steady ambience; it does not find musical beats or promise seamless rhythm. Other authoring (layer mixing, custom EQ, denoising, precise beat editing) can use trusted local tools/FFmpeg with explicit source files, recorded operations and a new imported result. Those are not implicit CLI flags.
 
 ## Dialogue density finishing
 

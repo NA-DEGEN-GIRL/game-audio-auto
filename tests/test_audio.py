@@ -30,6 +30,19 @@ def test_loop_rotation_shortens_once_and_is_not_an_approval(fixture_audio, tmp_p
     assert report["listening_review"] == "unreviewed"
 
 
+def test_loop_join_keeps_the_level_of_noise_and_of_a_steady_tone(tmp_path):
+    sr, rng = 48000, np.random.default_rng(1)
+    time = np.arange(sr * 6) / sr
+    for name, data in (("rain", rng.normal(0, 0.1, (sr * 6, 2))), ("hum", 0.2 * np.sin(time * 2 * np.pi * 100)[:, None])):
+        source, output = tmp_path / f"{name}.wav", tmp_path / name / "loop.wav"
+        sf.write(source, data, sr, subtype="FLOAT")
+        output.parent.mkdir()
+        process_edit(source, output, EditRequest(name=name, source=str(source), loop_crossfade_seconds=1))
+        looped, _ = sf.read(output, always_2d=True)
+        middle, rest = looped[-int(sr * 0.6):-int(sr * 0.4)], looped[:-sr]
+        assert abs(20 * np.log10(np.sqrt(np.mean(middle ** 2) / np.mean(rest ** 2)))) < 0.3, name
+
+
 def test_pcm_clipping_is_not_silently_introduced(fixture_audio, tmp_path):
     with pytest.raises(ValueError, match="clip"):
         process_edit(fixture_audio, tmp_path / "bad.wav",
@@ -37,8 +50,13 @@ def test_pcm_clipping_is_not_silently_introduced(fixture_audio, tmp_path):
     float_file = tmp_path / "loud-float.wav"
     data, sr = sf.read(fixture_audio)
     sf.write(float_file, data * 10, sr, subtype="FLOAT")
-    with pytest.raises(ValueError, match="clip"):
-        export_audio(float_file, tmp_path / "clipped.wav", Export())
+    lowered = export_audio(float_file, tmp_path / "lowered.wav", Export())
+    assert lowered["peak_dbfs"] == pytest.approx(-0.1, abs=0.01) and lowered["near_full_scale_samples"] == 0
+    assert lowered["headroom_gain_db"] == pytest.approx(-6.12, abs=0.01) and "Lowered by 6.12 dB" in lowered["warnings"][0]
+    assert "headroom_gain_db" not in export_audio(fixture_audio, tmp_path / "quiet.wav", Export())
+    full = tmp_path / "full-scale.wav"
+    sf.write(full, np.array([0, -32768, 100], dtype=np.int16), 48000, subtype="PCM_16")
+    assert "headroom_gain_db" not in export_audio(full, tmp_path / "kept.wav", Export())
 
 
 def test_audition_does_not_modify_masters(fixture_audio, tmp_path):

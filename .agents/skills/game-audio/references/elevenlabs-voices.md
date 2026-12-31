@@ -19,7 +19,7 @@ For a cast, make the voices differ in age, pitch, texture and pace, not only in 
 
 ### Who chooses
 
-A voice that is accepted or on [trial](#record-the-choice), or that the user named, is used without asking. For a new one the first row that fits applies:
+A voice that is accepted or on [trial](#record-the-choice), or that the user named, is used without asking. For a new one, or a stored one that is still `undecided`, the first row that fits applies:
 
 | Situation | Do |
 | --- | --- |
@@ -43,7 +43,7 @@ uv run --no-sync python -m game_audio.cli voice-decide smith-a-v1 --status accep
 ```
 
 - `accepted`: the user picked or approved it, or left the choice to you. `--by user` only for what the user decided.
-- `trial`: nobody said who chooses, you did, and the user has not reacted yet. It becomes `accepted --by user` when they approve it, or hear it and order more lines with it.
+- `trial`: nobody said who chooses, you did, and the user has not reacted yet. It becomes `accepted --by user` only when they say so about this voice. Ordering more lines or praising a scene leaves it on `trial`, which is enough to go on using it.
 - `rejected`: stored but no longer used. It still occupies a voice slot; name it to the user and delete nothing yourself.
 
 `voice-show` prints the decision as `choice`; `undecided` means that nobody recorded one, not that the voice was refused. The game project's cast list says which voice a character has now. Keep one row per character: provider, model, `voice_id`, `stability`, the direction that worked, status, who chose it and why, and the reference file. Library voices, Gemini's prebuilt ones and [voices of the local model](local-voices.md#a-voice-for-a-recurring-character) have no record in this runtime, so `voice-decide` does not know them: their row is the only record and also needs the source and any notice period.
@@ -162,7 +162,7 @@ This applies to both speech tools; only the notation differs (`[tag]` here, `ins
 
 A line can be loud, clear and well voiced and still be wrong for the scene. Settle the tone first: who hears the line, how far away they are, and what the speaker is doing at that instant — blurting it out, giving an order, begging, threatening. Write that action as one short phrase, such as `[sudden shock, yelling in one breath] 뒤로 물러나, 다리가 무너진다!`. Emotion words alone (`desperate`, `terrified`) invite a performance of fear.
 
-Plan **three takes in total** for such a line and deliver one. If the tone is clear, use `variants: 3`; if the scene really allows two or three, divide the three takes among them. Shouting costs pronunciation, so check the feeling and every word of every take as described in [listening to a spoken line](review-integration.md#listening-to-a-spoken-line), then take one as in [choosing among takes](review-integration.md#choosing-among-takes) and say that it came from three. If nobody can listen, deliver all three as unreviewed and let the user choose. “하나만” limits what is delivered; a limit on takes or credits limits the takes. If no take fits, change the direction before spending more, and report it. Never change an accepted character's voice on your own. Add reverb and other effects later, as a separate edit.
+Plan **three takes in total** for such a line and deliver one. If the tone is clear, use `variants: 3`; if the scene really allows two or three, divide the three takes among them. Shouting costs pronunciation, so check the feeling and every word of every take as described in [listening to a spoken line](review-integration.md#listening-to-a-spoken-line), then take one as in [choosing among takes](review-integration.md#choosing-among-takes) and say that it came from three. If nobody can listen, deliver all three as unreviewed and let the user choose. “하나만” limits what is delivered; a limit on takes or credits limits the takes. If no take fits, [repair the cause](review-integration.md#choosing-among-takes) before spending more, and report it. Never change an accepted character's voice on your own. Add reverb and other effects later, as a separate edit.
 
 Observed on 2026-12-29 with “뒤로 물러나! 다리가 무너진다!” and “Get back! The bridge is collapsing!”. An audio-capable model rated how well each take fits the scene, out of 10, without knowing its source. Each tool used its own four voices for all tones, with 8 v4 and 10 Gemini takes per tone:
 
@@ -195,8 +195,8 @@ The other four characters whispered or cried well with one simple tag, so begin 
 ## Takes, cost and recovery
 
 - **A misread word** differs from take to take, so first choose another take. If you make a new one, give the request another `seed`: its takes use `seed`, `seed` + 1 and so on, and without the field every request starts at 42 again. On 2026-12-30 a broken word came back when the same line was sent again with seed 42, and was clean with 43. Only when takes with different seeds all misread it, respell or reword it; ask first if the words are the user's. Do not collect a list of difficult words from single takes.
-- **Cost.** Directions are billed like spoken text. In our account v3 and v4 lines cost about 0.28 credits per character of `prompt` on 2026-12-29, so a take with 98 characters cost 27; a design costs a full credit per character of `preview_text`. The plan counts one credit per character as an upper estimate. `remote.json` keeps the billed amount as `character-cost`, and `account` shows the balance, with a delay. For a user's limit set `max_credits`; it is compared with the estimate including retries, per request. A design has no such field, so subtract its cost from the limit first.
-- **Turbo.** `eleven_v4_turbo` costs half and is made for low latency. Use it when the user asks for it or for drafts, not for a character accepted on v4.
+- **Credits.** Directions are billed like spoken text. The plan estimates from what this account was really billed for its latest takes with the same model. `remote.json` keeps the billed amount as `character-cost`, and `account` shows the balance, with a delay. For a user's limit set `max_credits`, per request: the plan compares it with the takes you ask for, and no attempt is sent that could pass it. A design has no such field, so subtract its cost, about one credit per character of `preview_text`, from the limit first.
+- **Turbo.** `eleven_v4_turbo` is made for low latency and uses fewer credits. Use it when the user asks for it or for drafts, not for a character accepted on v4.
 - **Recovery.** A failed or interrupted line is continued with `resume JOB_ID`, never by a new request; see [retries and recovery](retries.md).
 - **Finishing.** `dialogue_processing: "auto"` leaves ElevenLabs audio unprocessed. `density` is available on request.
 - **Model changes.** A new model may change how a voice sounds. Keep accepted characters on the model they were accepted with, and compare before moving them.
@@ -214,7 +214,7 @@ This is one line and no human listener. v4 is not free of errors in shouting: on
 
 ## When Gemini is the better choice
 
-Use Gemini when the user names it, when the character already has a Gemini voice, or when the choice is yours and price matters, for example for thousands of plain lines. On 2026-12-29 the list prices were about $0.08 per minute of speech for [v4](https://elevenlabs.io/pricing/api) and $0.0135 for [Gemini 3.8 Flash TTS](gemini-voices.md#setup), whose price doubles in 2027. Say so in one line. Published listening tests favour different tools in different languages, and none of those found on 2026-12-29 compared the two in Korean, so do not claim that either is generally better. In our own test on 2026-12-31 both spoke the same 36 Korean lines with six designed characters, rated blind by one audio-capable model, one take per line, out of 10:
+Use Gemini when the user names it, when the character already has a Gemini voice, or when the choice is yours and the table below speaks for it, as with whispers and tears. Say so in one line. Published listening tests favour different tools in different languages, and none of those found on 2026-12-29 compared the two in Korean, so do not claim that either is generally better. In our own test on 2026-12-31 both spoke the same 36 Korean lines with six designed characters, rated blind by one audio-capable model, one take per line, out of 10:
 
 | | v4 | Gemini |
 | --- | --- | --- |

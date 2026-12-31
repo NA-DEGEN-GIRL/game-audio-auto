@@ -1,3 +1,4 @@
+import math
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -23,6 +24,18 @@ READS = 5  # Tries for a request that only reads. It costs nothing, and a series
 
 class UnknownSubmission(RuntimeError):
     """A paid operation may have run. Never automatically repeat the POST."""
+
+
+def keep_to_limit(request: GenerateRequest, selected: dict, take: Path):
+    """Stop before an attempt that could pass max_credits. An attempt without a bill counts as fully billed."""
+    if request.max_credits is None:
+        return
+    each = math.ceil(selected["estimated_credits"] / selected["variants"])
+    spent = sum(float(attempt.get("character-cost", each)) for path in take.parent.glob("take-*/remote.json")
+                for attempt in read_json(path).get("attempts", []))
+    if spent + each > request.max_credits:
+        raise ValueError(f"Another attempt could pass max_credits: up to {spent:.0f} of {request.max_credits} credits "
+                         f"are used and one attempt takes about {each}. Finished takes are kept")
 
 
 class ElevenLabs:
@@ -144,6 +157,7 @@ class ElevenLabs:
             record.setdefault("remote_posts", 1)
         temporary = take / "provider.partial"
         while True:
+            keep_to_limit(request, selected, take)
             begin_attempt(receipt, record, request.max_retries)
             try:
                 with self.client.stream("POST", endpoint, json=body,

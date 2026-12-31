@@ -328,8 +328,12 @@ def _execute(root, record, path):
             write_json(take / "review.json", Review(audio_sha256=result["sha256"]).model_dump())
             write_json(checkpoint, result)
         takes.append(result)
+        notes = []
+        if result["analysis"].get("headroom_gain_db"):
+            notes.append(f'lowered by {-result["analysis"]["headroom_gain_db"]:.2f} dB, the converted audio exceeded full scale')
         if result.get("ogg", {}).get("error"):
-            warning = f'{result["file"]}: no OGG copy, the WAV is complete. {result["ogg"]["error"]}'
+            notes.append(f'no OGG copy, the WAV is complete. {result["ogg"]["error"]}')
+        for warning in (f'{result["file"]}: {note}' for note in notes):
             record["warnings"] = [*(w for w in record.get("warnings", []) if w != warning), warning]
         record.update(completed_takes=index + 1, updated_at=now())
         write_json(path, record)

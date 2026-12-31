@@ -15,7 +15,7 @@ Use the installed relevant skill for prompting and supported SDK operations; rec
 | Model | Use |
 | --- | --- |
 | `eleven_v4` | Default for all speech since 2026-12-29 |
-| `eleven_v4_turbo` | Low latency or half the cost, when the user asks for it or for drafts |
+| `eleven_v4_turbo` | Low latency and fewer credits, when the user asks for it or for drafts |
 | `eleven_v3` | Only by name, or for a character accepted on it |
 | `eleven_ttv_v4` | Designs and remixes voices; the runtime names it because the service still defaults to v3 for remixes |
 
@@ -35,7 +35,7 @@ The connected plugin inventory checked 2026-09-15 exposed only `eleven_music_v1`
 
 The runtime calls `POST https://api.elevenlabs.io/v1/music` with `model_id: "music_v2_5"`, the submitted `prompt` (at most 4100 characters), `music_length_ms` (3000–600000) and `force_instrumental` (true for instrumental BGM, false for [songs with lyrics](music.md#songs-with-lyrics)). It uses `output_format=auto` (48 kHz MP3 at 192 kbps for the v2 models) and omits seed: this endpoint does not allow seed with a prompt. BPM/key direction belongs in the prompt. Use [the complete runtime request](runtime.md#elevenlabs-bgm-v25), then `plan`, `generate --async`, and the returned job ID; do not create an untracked one-off HTTP script.
 
-Preserve the actual requested model in `remote.json` and the manifest, with any returned song/request ID. Retain the observed model of imported older audio; a new default does not turn a v2 take into v2.5. Model capability and [actual-use eligibility](music.md#eleven-music-eligibility) are separate checks.
+Preserve the actual requested model in `remote.json` and the manifest, with any returned song/request ID. Retain the observed model of imported older audio; a new default does not turn a v2 take into v2.5.
 
 ## Private key handling
 
@@ -56,7 +56,7 @@ An invalid/unauthorized key is not a successful capability check. Explain the ob
 
 A request to make a sound covers its requested standard takes. Do not add another credit-confirmation step within that scope. Resolve an actually missing budget or new unrequested spending before doing it. Creating this skill or a benchmark plan is not itself a request to generate paid test sounds.
 
-The adapter saves each attempt in `remote.json` and records returned request/history/song IDs. Explicit transient HTTP failures are retried up to two times by default with backoff; lost responses are reconciled first. See [retries and recovery](retries.md) for statuses, limits and resume behavior. It reads subscription balance before each new take or resumed generation. SFX cost is estimated locally at the documented 40 credits/second and TTS conservatively at one credit/character; these are planning estimates, not server limits. The receipt keeps the billed `character-cost`: one 1-second v3 request on 2026-12-28 was billed 11. The retry-inclusive estimate must fit `max_credits`. Current music pricing is not estimated by the adapter, so a music request with `max_credits` blocks until that budget is resolved.
+The adapter saves each attempt in `remote.json` and records returned request/history/song IDs. Explicit transient HTTP failures are retried up to two times by default with backoff; lost responses are reconciled first. See [retries and recovery](retries.md) for statuses, limits and resume behavior. It reads subscription balance before each new take or resumed generation. SFX and TTS credits are estimated locally: the documented credits, times the share that this account was really billed in its latest takes of the same model (`billed_share`; 1 until there are any). The receipt keeps the billed `character-cost`. The estimate for the requested takes must fit `max_credits`, and before every attempt, retries included, the runtime checks the limit again against what the job has used. The adapter does not estimate music, so a music request with `max_credits` blocks until that budget is resolved.
 
 After a timeout/crash, query the saved job and receipt. `resume` reuses downloaded source audio and completed takes; it retries recorded transient HTTP failures within the saved limit but does not repeat uncertain paid attempts. Use `history` to identify the original result. `recover-history` requires a captured matching history/request ID plus matching text/model (and voice for TTS). If no ID was captured or music needs provider-specific recovery, inspect the provider's existing result and import the verified file. Do not substitute another item with the same prompt or create a replacement automatically.
 

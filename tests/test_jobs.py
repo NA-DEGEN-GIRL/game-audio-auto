@@ -128,6 +128,23 @@ def test_downloaded_provider_output_recovers_without_key_or_second_post(tmp_path
     assert verify_manifest(revision)["takes"][0]["provenance"]["sha256"] == digest(raw)
 
 
+def test_paid_take_above_full_scale_is_finished_with_the_takes_after_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-only-key")
+    job = jobs.prepare_job(tmp_path, "generate", GenerateRequest(
+        name="coins", kind="sfx", provider="elevenlabs", prompt="Coins", duration_seconds=1, variants=2))
+    for number, level in ((1, 1.2), (2, 0.5)):
+        raw = Path(job["revision"]) / f"take-{number:03}/provider.wav"
+        raw.parent.mkdir()
+        sf.write(raw, [0, level, -level, 0], 48000, subtype="FLOAT")
+        write_json(raw.with_name("remote.json"), {"state": "downloaded", "file": raw.name, "sha256": digest(raw)})
+    write_json(job_path(tmp_path, job["id"]), {**job, "status": "failed"})  # As older versions left it.
+    result = run_job(tmp_path, job["id"])
+    assert result["status"] == "completed" and result["completed_takes"] == 2
+    first, second = (take["analysis"] for take in verify_manifest(Path(result["revision"]))["takes"])
+    assert first["headroom_gain_db"] < -1.6 and "headroom_gain_db" not in second
+    assert len(result["warnings"]) == 1 and "take-001" in result["warnings"][0]
+
+
 def test_unfinished_job_of_a_removed_local_model_stops_with_advice(tmp_path):
     revision = tmp_path / ".assets/audio/old/r1"
     request = {**GenerateRequest(name="old", kind="sfx", prompt="A door", duration_seconds=1).model_dump(),

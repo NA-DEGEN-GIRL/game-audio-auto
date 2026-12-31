@@ -15,10 +15,8 @@ When Windows execution is already available, check its doctor before requesting
 a new key: the agent can use that existing authenticated route without copying
 credentials to Linux.
 
-Install the core first. Model environments and weights are separate, optional
-installations selected for the task; a CPU-only server must not be reported as
-ready for CUDA generation. Do not change the requested model/provider to make
-installation pass. Existing approval to install covers ordinary setup commands;
+The runtime contains no generation model, so there is none to install. Do not
+change the requested model/provider to make installation pass. Existing approval to install covers ordinary setup commands;
 do not repeatedly ask about prerequisites already authorized.
 
 ## Windows and Linux core
@@ -87,8 +85,8 @@ the Windows settings file as part of this setup.
   capability. Use `doctor` and the operation's plan before choosing the host.
 
 Choose by the requested capability, existing assets and input locations. For
-example, keep server audio edits on Linux; choose Windows for a CUDA model that
-only Windows has. If local prerequisites are missing, the agent can plan a
+example, keep server audio edits on Linux; choose Windows for work that needs
+source files or keys only Windows has. If local prerequisites are missing, the agent can plan a
 Windows execution **before submission** using windows-bridge.md. The wrapper
 never retries a failed/uncertain submission on another host or changes provider.
 

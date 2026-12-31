@@ -10,6 +10,7 @@ import soundfile as sf
 from .models import EditRequest, Export
 from .storage import digest, write_json
 
+HEADROOM_DBFS = -0.1  # Peak left for audio that exceeds full scale.
 OGG_QUALITY = 6  # Vorbis scale; about 180 kbps for full stereo music, much less for short effects.
 
 
@@ -69,11 +70,20 @@ def export_audio(source: Path, output: Path, export: Export, ffmpeg=None):
     data, sr = sf.read(intermediate, dtype="float32", always_2d=True)
     if not np.isfinite(data).all() or not len(data):
         raise ValueError("Decoded audio is empty or non-finite")
-    if export.subtype != "FLOAT" and np.max(np.abs(data)) >= 1:
-        raise ValueError("Source would clip integer PCM; import as FLOAT then edit its gain")
+    gain_db = 0.0
+    if export.subtype != "FLOAT" and (data.max() >= 1 or data.min() < -1):
+        # Decoding, resampling and the mix to mono (+3 dB for a centred sound) can pass full scale.
+        # One constant gain keeps a paid take usable.
+        gain_db = HEADROOM_DBFS - 20 * math.log10(float(np.max(np.abs(data))))
+        data *= 10 ** (gain_db / 20)
     sf.write(output, data, sr, subtype=export.subtype)
     intermediate.unlink()
-    return measure(output)
+    report = measure(output)
+    if gain_db:
+        report["headroom_gain_db"] = gain_db
+        report["warnings"].append(f"Lowered by {-gain_db:.2f} dB because the converted audio exceeded full scale; "
+                                  "distortion already in the source remains")
+    return report
 
 
 def export_ogg(master: Path, output: Path, ffmpeg=None):
@@ -113,8 +123,13 @@ def process_edit(source: Path, output: Path, request: EditRequest, ffmpeg=None):
     if overlap:
         if overlap < 2 or overlap * 2 >= len(data):
             raise ValueError("Loop crossfade must be at least two samples and less than half the clip")
-        ramp = np.linspace(0, 1, overlap, dtype=np.float32)[:, None]
-        seam = data[-overlap:] * (1 - ramp) + data[:overlap] * ramp
+        head, tail = data[:overlap].astype(np.float64), data[-overlap:].astype(np.float64)
+        energy = math.sqrt(float(np.sum(head ** 2)) * float(np.sum(tail ** 2)))
+        # 1 for identical material, 0 for unrelated material such as rain, which a plain linear blend dips by 3 dB.
+        likeness = min(1.0, max(0.0, float(np.sum(head * tail)) / energy)) if energy else 1.0
+        ramp = np.linspace(0, 1, overlap)[:, None]
+        level = np.sqrt((1 - ramp) ** 2 + ramp ** 2 + 2 * likeness * ramp * (1 - ramp))
+        seam = ((tail * (1 - ramp) + head * ramp) / level).astype(np.float32)
         # Rotate the start past the overlap: the new loop is shorter by overlap samples.
         data = np.concatenate((data[overlap:-overlap], seam))
     if request.export.subtype != "FLOAT" and np.max(np.abs(data)) >= 1:

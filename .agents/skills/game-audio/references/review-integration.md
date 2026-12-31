@@ -13,7 +13,7 @@ The numerical analyzer reports sample peak, per-channel RMS/DC, near-full-scale 
 
 For short-dialogue or postprocessing A/B tests, measure the rendered preview's actual integrated loudness and true peak; a requested `loudnorm` target alone does not establish matched playback. Prefer one constant gain per clip and a shared achievable loudness target, lowering the common target when peak headroom requires it. This avoids adding a second, unlabelled dynamic processor to an EQ/compression comparison. Keep the old preview and source immutable, use new preview paths, and record achieved levels separately from targets. Equal integrated loudness improves comparison control but does not guarantee identical perceived loudness or establish voice quality.
 
-Review each requested take that will be delivered. Inspect onsets/tails for cuts, unwanted extra events, noise or metallic artifacts, perspective, identity consistency and suitability at the intended gain. Repetition review should include relevant spacing and overlap; BGM/ambience loops need multiple cycles. If the game mixes cues together, evaluate masking at the actual mix level.
+Review each requested take that will be delivered. Inspect onsets/tails for cuts, unwanted extra events, noise or metallic artifacts, perspective, identity consistency and suitability at the intended gain. Repetition review should include relevant spacing and overlap; BGM/ambience loops need three cycles heard in full (`audition --repeat 3`). If the game mixes cues together, evaluate masking at the actual mix level.
 
 ## Listening
 
@@ -30,9 +30,11 @@ A piece cut out of a heard recording, such as one step of a walk, is a new file 
 
 “로컬로” said about a voice names the generator; it does not rule out the Hub's listener.
 
-**Prepare the call.** Put everything you want to compare into one call: takes, candidates, references. Eighteen short clips in one call each got a usable note. Scores for one file move between calls, so compare only inside one. Shuffle the clips, name them neutrally (`01.wav`, `02.wav`), give each one constant gain so that loudness does not decide, and keep the key. Do not ask again what saved observations already answer; a second call needs a new question.
+**Prepare the call.** Put everything you want to compare into one call: takes, candidates, references. Eighteen short clips in one call each got a usable note. Scores for one file move between calls, so compare only inside one. Shuffle the clips, name them neutrally (`01.wav`, `02.wav`), give each one constant gain so that loudness does not decide, and keep the key. Do not ask again what saved observations already answer; a second call needs a new question. If the listener reports a part as unheard, send only that part again.
 
-**Ask what suits the sound.** Except for speech one call is usually enough: ask the first column without revealing the brief, then hold the answers against the brief yourself.
+The Hub reads only folders it is allowed to, normally the project this session works in and its own exchange folder. Copy the clips into the project's `.work` before the call; files in this runtime's library are refused when the session works elsewhere.
+
+**Ask what suits the sound.** Except for speech one call is usually enough: ask the first column without revealing the brief, then hold the answers against the brief yourself. Do so even though the Hub's skill would pass a known goal on. If the listener names a different source but describes what you wanted, such as a hammer for a chop in the kitchen, one more call that states the purpose may ask whether it reads right there; report both answers.
 
 | Sound | Ask the listener | Compare with the brief |
 | --- | --- | --- |
@@ -41,7 +43,7 @@ A piece cut out of a heard recording, such as one step of a walk, is a new file 
 | Music | Mood and how it develops, unwanted voices, the join | Does it serve the scene? For a song, the sung words against the lyrics |
 | Speech | [Its own three steps](#listening-to-a-spoken-line) | |
 
-For a join, `audition loop.wav --repeat 2 --output twice.wav` plays the file twice without a gap; the join lies at the length of the file. Pass the four seconds before and after it as one interval, uncompressed (`transport: "pcm"`), among intervals without a join, and do not say which is which.
+For a join, `audition loop.wav --repeat 2 --output twice.wav` plays the file twice without a gap; the join lies at the length of the file. Pass the four seconds before and after it as one interval, uncompressed (`transport: "pcm"`), among intervals without a join, and do not say which is which. This settles the join only; what tires when it repeats shows in the full cycles.
 
 Observed on 2026-12-31 with faults built into finished sounds, one blind call each, by the Hub's default listener: of 12 effects it called all 6 intact ones clean and named 5 of 6 faults (two cut tails, a missing attack, a doubled hit, clicks). The sixth was a chest without its creak: it described the gap but could not call it a fault, because only the brief shows that a stage is missing. Of 10 loop excerpts it raised no alarm on the 3 without a join and was certain about a 0.12 s gap, but only suspected the place where 0.31 s of music was missing. Check a weak suspicion about music against the beat yourself, and say so if it stays open.
 
@@ -62,11 +64,11 @@ First rule out: artifacts, a voice that changes into another person, an accent t
 
 ## Listening to a spoken line
 
-For speech from any provider. The questions are the same for a person and for a [listening tool](#listening); several lines fit into one call. First write down for yourself what the line has to do: the feeling, the word where it changes, how strong it is, who hears it and from how far. Then ask in this order, each step in its own call, because a later step gives away the answer to an earlier one.
+For speech from any provider. The questions are the same for a person and for a [listening tool](#listening); several lines fit into one call. First write down for yourself what the line has to do: the feeling, the word where it changes, how strong it is, who hears it and from how far. Then ask in this order, each step in its own call, because a later step gives away the answer to an earlier one. The advice in the Hub's skill that one listen normally suffices does not apply here: these steps are different questions and all of them are requested.
 
 1. **Feeling, without the script.** For every line; an ordinary one has a listener and an attitude too, and reading aloud is a fault. Shuffle the clips and reveal neither script, scene nor intention. Ask for the feeling at the start and at the end, its strength, the word where it changes, who is addressed and from how far, what the speaker does with the words (ordering, begging, mocking), which audible things show it, and every sound that is not a word. Compare the answers with your notes.
 2. **Words and takes, with the script.** For every line. For a character add their [reference](elevenlabs-voices.md#record-the-choice) as a marked clip. Ask for the words spelled as they sound, each deviation from the script, damaged starts or ends, stray sounds, what separates the takes of one line, and whether each sounds like the person in the reference. For a line with several takes describe the scene as well, and ask for two scores out of 10 per take: how well the acting fits the scene, and how natural it sounds.
-3. **Doubtful words, alone.** For each word that came back wrong, and for hard words in shouted or whispered lines that will ship. Have only that word played, several times, and ask which of two spellings is closer: the right one and the wrong one, without saying which is expected. Put in a take where the word is clean. If the wrong spelling wins, use another take. If the answers of two calls differ, the word is unclear: prefer a take where it is clean, and otherwise tell the user which word to listen to.
+3. **Doubtful words, alone.** For each word that came back wrong, and for hard words in shouted or whispered lines that will ship. Have only that word played, several times, and ask which of two spellings is closer: the right one and the wrong one, without saying which is expected. Put in a take where the word is clean. If the wrong spelling wins, use another take. If the answers of two calls differ, the word is unclear: prefer a take where it is clean, and otherwise tell the user which word to listen to. An everyday spoken form is not a wrong word: 부엌에 said as “부어게” is how many people talk, and it counts only for a role that must speak careful standard Korean.
 
 Judge the acting by these points:
 
@@ -93,7 +95,7 @@ The user chooses only when they asked to; then play them the takes that remain, 
 
 Say what happened: which fault ruled a take out, or that the remaining ones were about equal and you used one of them. Call a take the best only if the others fell out by rule 2, and name what is still weak in the delivered one.
 
-Save the outcome for every delivered take with `review`: `method` names the listener and the steps, `findings` holds the reason and the weak points, `untested` what nobody checked. `pass` needs a finished listening without an open fault; a doubtful word stays in `findings`.
+Save the outcome for every delivered take with `review`: `method` names the listener and the steps, `findings` holds the reason and the weak points, `untested` what nobody checked. `pass` needs a finished listening without an open fault. A named weak point, such as a slightly flat phrase, does not prevent it; a fault that rule 1 throws out does. A doubtful word stays in `findings`. `repetition: pass` needs the full cycles, not only the join.
 
 Observed on 2026-12-30 with Korean v4 lines and one audio-capable model; no person checked the answers. Without a script it named the intended feeling in all 22 delivered lines. It also told startled, commanding and pleading versions of one identical sentence apart, 6 of 6, so it did not only read the words. For pronunciation the same open question was weak: asked to write down whole lines, it repaired what it heard and found only 3 of 8 faulty words. Asked about the word alone, it confirmed all 8 in that round. It also heard a wrong consonant in a chosen take that steps 1 and 2 had called clean; a later call leaned the other way, and a new take with another seed was clear.
 

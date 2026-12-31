@@ -1,6 +1,6 @@
 # Voices with Gemini
 
-Use Gemini 3.8 Flash TTS when the user names Gemini, when a character already has a Gemini voice, or when the choice is yours and it [suits the job better](elevenlabs-voices.md#when-gemini-is-the-better-choice). It was the default for speech until 2026-12-29; the default is now [ElevenLabs v4](elevenlabs-voices.md). Write `provider: "gemini"` in the request. With `auto`, only a `gemini-…` model or a stored Gemini voice (`voice_…`) leads here; a prebuilt name such as `Kore` needs the provider. Preserve an accepted character’s provider/model/voice explicitly. Respect `only_local`. A missing Gemini key blocks this route for setup instead of silently switching providers. Flash-Lite is an explicit lower-cost alternative; do not silently switch an established voice's synthesis model. Gemini dialogue defaults to density finishing (밀도 강화), with the native performance retained separately.
+Use Gemini 3.8 Flash TTS when the user names Gemini, when a character already has a Gemini voice, or when the choice is yours and it [suits the job better](elevenlabs-voices.md#when-gemini-is-the-better-choice). It was the default for speech until 2026-12-29; the default is now [ElevenLabs v4](elevenlabs-voices.md). Write `provider: "gemini"` in the request. With `auto`, only a `gemini-…` model or a stored Gemini voice (`voice_…`) leads here; a prebuilt name such as `Kore` needs the provider. Preserve an accepted character’s provider/model/voice explicitly. Respect `only_local`. A missing Gemini key blocks this route for setup instead of silently switching providers. Flash-Lite is a lighter alternative, by name only; do not silently switch an established voice's synthesis model. Gemini dialogue defaults to density finishing (밀도 강화), with the native performance retained separately.
 
 ## Setup
 
@@ -12,11 +12,9 @@ Core REST support uses the existing runtime dependencies; no GPU, ElevenLabs sub
 
 These commands require the updated runtime on the selected execution host. Synchronizing only the skill text to another host does not upgrade its Python runtime; see [execution setup](execution-setup.md).
 
-Ordinary Flash TTS has a free tier. Link Cloud Billing to the key's project when paid capacity is needed. For unpublished scripts, note that free-service inputs/outputs can be used for product improvement, while the paid-service terms differ. Do not require payment without an actual access/quota need. The separate Voice Design creation price is not established by the speech output estimate below.
+Link Cloud Billing to the key's project only when a request is really refused for access or quota. `max_credits` is an ElevenLabs unit and cannot cap Gemini, so a Gemini request with that field blocks instead of pretending to enforce it.
 
-At the checked date, Flash TTS standard audio output is approximately **$0.00225 per 10 seconds**, plus text input, through 2026-12-31; published 2027 rates double. This is a planning figure, not a cost cap. Runtime `max_credits` is an ElevenLabs unit and cannot cap Gemini; a Gemini request with that field must block rather than pretend to enforce it.
-
-Sources: [API key setup](https://ai.google.dev/gemini-api/docs/api-key), [billing](https://ai.google.dev/gemini-api/docs/billing), [pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash-tts), [service terms](https://ai.google.dev/gemini-api/terms).
+Sources: [API key setup](https://ai.google.dev/gemini-api/docs/api-key), [billing setup](https://ai.google.dev/gemini-api/docs/billing).
 
 ## Design once, direct each line
 
@@ -168,5 +166,3 @@ uv run --no-sync python scripts/gemini_character_demo.py collect --directory .wo
 ```
 
 After collection, the existing optional loopback player shows these under `/?category=dialogue`, with original and volume-matched previews. Preserve the native audio and note the source-format difference: this adapter receives native WAV from Gemini, while the existing ElevenLabs route receives MP3 before local WAV conversion.
-
-If the provider audio was downloaded but integer export would clip after resampling, the demo collector can finish it locally: import the preserved raw as FLOAT, measure, then apply only enough negative gain for -1 dBFS sample headroom in a new PCM24 edit. It records both local jobs and the original failed export; it does not submit another generation or repair distortion already present in the source.

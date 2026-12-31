@@ -46,7 +46,7 @@ Pick what suits each sound. There is no general quality ranking between these to
 - **Company:** a sound that joins an existing set, theme or character usually belongs with the tool that made the others.
 - **Length and shape:** `hub-soundgen` makes up to 180 seconds and can place events in timed sections. ElevenLabs effects run 0.5–30 seconds from at most 450 characters and can be requested as a loop. ElevenLabs Music runs 3–600 seconds.
 - **Feedback:** what the user liked or rejected for this kind of sound counts more than a general preference.
-- **Cost:** `hub-soundgen` uses the connected OpenAI login's allowance, ElevenLabs its own credits. When both fit equally well, save the credits. For speech, Gemini has the lower list price, and the local model costs nothing.
+- **Cost:** `hub-soundgen` uses the connected OpenAI login's allowance, ElevenLabs its own credits. When both fit equally well, save the credits. The local model uses none. Prices and terms of use are not kept in this skill; look them up at the provider only when the user asks.
 - **Weight of the part:** for minor parts in standard Korean, such as guards, shopkeepers and guide lines, the [local model](references/local-voices.md) is good enough by the owner's ear. Leads, key scenes and dialects stay with ElevenLabs or Gemini.
 
 A finished take that misses the brief may be remade once with the other tool, except a character's lines, which stay with the character's voice. Keep to the requested number of delivered sounds, and add no subscription or unrequested variants.
@@ -84,7 +84,7 @@ Read [elevenlabs-voices.md](references/elevenlabs-voices.md) before the first li
 
 ### ElevenLabs for other sounds, by name or by your choice
 
-Name the provider in the request: `eleven_text_to_sound_v3` for effects and ambience, `music_v2_5` for music. “ElevenLabs로 배경음악” selects `music_v2_5` with `instrumental: true`; see [music.md](references/music.md) for use evidence and review.
+Name the provider in the request: `eleven_text_to_sound_v3` for effects and ambience, `music_v2_5` for music. “ElevenLabs로 배경음악” selects `music_v2_5` with `instrumental: true`; see [music.md](references/music.md) for review.
 
 ### ElevenLabs access
 
