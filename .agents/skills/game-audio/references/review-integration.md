@@ -19,6 +19,8 @@ Review each requested take that will be delivered. Inspect onsets/tails for cuts
 
 Every take you deliver is heard first, and so are all candidates before a choice. What counts is a session that really takes in the sound, a listening tool, or a person's report. An opened file, a player shown to the user, a transcript or a spectrum does not count.
 
+A piece cut out of a heard recording, such as one step of a walk, is a new file and is heard on its own: the cut can clip its start or let in the next sound. Put all pieces into one call.
+
 | Situation | Who listens |
 | --- | --- |
 | This session can hear audio files | You. For a question that must stay blind, such as the first step for speech, use the next row if you already know the script or the brief |
@@ -35,7 +37,7 @@ Every take you deliver is heard first, and so are all candidates before a choice
 | Sound | Ask the listener | Compare with the brief |
 | --- | --- | --- |
 | Effects | What happens, in order; how it starts and ends; weight and distance; sounds that do not belong, with their time | Is every stage there, and does it read as the intended action? |
-| Ambience and other loops | Is a join audible, when, and what gives it away? Which sounds stand out when it repeats? | Does it stay in the background at the intended level? |
+| Ambience and other loops | What is it, and what else is in it? Is a join audible, when, and what gives it away? Which sounds stand out when it repeats? | Is it the intended source and nothing else? Does it stay in the background at the intended level? |
 | Music | Mood and how it develops, unwanted voices, the join | Does it serve the scene? For a song, the sung words against the lyrics |
 | Speech | [Its own three steps](#listening-to-a-spoken-line) | |
 
@@ -63,7 +65,7 @@ First rule out: artifacts, a voice that changes into another person, an accent t
 For speech from any provider. The questions are the same for a person and for a [listening tool](#listening); several lines fit into one call. First write down for yourself what the line has to do: the feeling, the word where it changes, how strong it is, who hears it and from how far. Then ask in this order, each step in its own call, because a later step gives away the answer to an earlier one.
 
 1. **Feeling, without the script.** For every line; an ordinary one has a listener and an attitude too, and reading aloud is a fault. Shuffle the clips and reveal neither script, scene nor intention. Ask for the feeling at the start and at the end, its strength, the word where it changes, who is addressed and from how far, what the speaker does with the words (ordering, begging, mocking), which audible things show it, and every sound that is not a word. Compare the answers with your notes.
-2. **Words and takes, with the script.** For every line. For a character add their [reference](elevenlabs-voices.md#record-the-choice) as a marked clip. Ask for the words spelled as they sound, each deviation from the script, damaged starts or ends, stray sounds, what separates the takes of one line, and whether each sounds like the person in the reference.
+2. **Words and takes, with the script.** For every line. For a character add their [reference](elevenlabs-voices.md#record-the-choice) as a marked clip. Ask for the words spelled as they sound, each deviation from the script, damaged starts or ends, stray sounds, what separates the takes of one line, and whether each sounds like the person in the reference. For a line with several takes describe the scene as well, and ask for two scores out of 10 per take: how well the acting fits the scene, and how natural it sounds.
 3. **Doubtful words, alone.** For each word that came back wrong, and for hard words in shouted or whispered lines that will ship. Have only that word played, several times, and ask which of two spellings is closer: the right one and the wrong one, without saying which is expected. Put in a take where the word is clean. If the wrong spelling wins, use another take. If the answers of two calls differ, the word is unclear: prefer a take where it is clean, and otherwise tell the user which word to listen to.
 
 Judge the acting by these points:
@@ -78,11 +80,32 @@ Judge the acting by these points:
 | Voice | Breath, pitch, pace and tension carry the feeling, not the words alone |
 | Same person | Age, timbre and accent stay the character's, also when whispering, crying or sulking. Judge against the reference |
 
-A wrong or broken word, another feeling, a missing laugh or sob that was asked for, or a voice that sounds like someone else rules a take out. The other points rank the takes that remain. Tell the user why the chosen one won and what is still weak in it.
+### Choosing among takes
+
+Listening is there to throw out what fails, not to rank what is good. This holds for the takes of a line; [choosing a voice](#choosing-a-voice) for a character has its own rules.
+
+1. **Throw out** every take with a wrong or broken word, another feeling, a missing laugh, sob or whisper that was asked for, a noise that does not belong, or a voice that sounds like someone else. A little less force, a flatter phrase or a breathier word is a difference, not a fault, as long as the feeling stays the same: such a take falls out only by rule 2.
+2. **Drop those far behind.** Add the two scores of step 2. A take four points or more below the best one of the same call is out too.
+3. **What is left counts as equal.** Use the take with the fewest weak points you can name, or simply the first. Do not stop to ask the user, and do not make more takes to gain a point.
+4. **If none is left,** repair the cause before making another take, within the agreed number and budget: another direction for a wrong feeling, another `seed` for a misread word.
+
+The user chooses only when they asked to; then play them the takes that remain, without scores. Unused takes stay in their revision folder, so a later change costs nothing.
+
+Say what happened: which fault ruled a take out, or that the remaining ones were about equal and you used one of them. Call a take the best only if the others fell out by rule 2, and name what is still weak in the delivered one.
 
 Save the outcome for every delivered take with `review`: `method` names the listener and the steps, `findings` holds the reason and the weak points, `untested` what nobody checked. `pass` needs a finished listening without an open fault; a doubtful word stays in `findings`.
 
 Observed on 2026-12-30 with Korean v4 lines and one audio-capable model; no person checked the answers. Without a script it named the intended feeling in all 22 delivered lines. It also told startled, commanding and pleading versions of one identical sentence apart, 6 of 6, so it did not only read the words. For pronunciation the same open question was weak: asked to write down whole lines, it repaired what it heard and found only 3 of 8 faulty words. Asked about the word alone, it confirmed all 8 in that round. It also heard a wrong consonant in a chosen take that steps 1 and 2 had called clean; a later call leaned the other way, and a new take with another seed was clear.
+
+Observed on 2026-12-31: one person heard 12 pairs of Korean lines without knowing the tool or the scores, and picked the better one or “about the same”. An audio-capable model had scored both clips of a pair in one call, acting plus naturalness.
+
+| Pairs | Difference in the score | The person chose |
+| --- | --- | --- |
+| 4, where the model said that one clip missed the whisper or the tears | 6–8 | The model's side in all 4 |
+| The other 5 with the same voice | 1.5–5 | About the same in 4, the other side in 1 |
+| The other 3, with two different tools | 2–3 | The model's side in all 3 |
+
+The model does not repeat small differences either. When it met the same two files again in another call (any two clips, also of different lines), a difference below 2 kept its direction in 54% of the comparisons, one of 4 or more in about 95%. This is one person and few pairs, and a lead of 5 between two shouts still sounded the same to them, so four points is a working limit, not a measured one.
 
 ## Playback contract
 

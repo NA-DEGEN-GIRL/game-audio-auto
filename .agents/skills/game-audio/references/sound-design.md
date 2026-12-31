@@ -14,6 +14,8 @@ Describe the audible cause: action, material, force, motion, perspective, acoust
 
 For variation sets, independent performances/texture variation usually matter more than large pitch shifts of one take. Use enough variations for the requested cadence and scope. Choose plausible gain/pitch ranges after listening; do not randomize character identity, musical tuning or critical telegraph timing. In-engine anti-repeat, cooldown and concurrency remain metadata until implemented and tested.
 
+For a bed of a single source, describe that source and where the listener stands, and leave out the name of the venue, which can bring its own noises along. On 2026-12-31 “night rain heard from inside a small old Korean tavern” came back as clatter and murmur, although voices were excluded; “rain right under a roof edge, only water” came back as rain. That is one try each: a first thing to change, not a proven rule.
+
 A looping environment can use a continuous bed with sparse one-shots on separate timers. Do not bake a conspicuous birdcall or metal clang every few seconds into a short loop unless that repetition is intentional. For long ambience, generate suitable segments and author the continuity locally; do not pretend an endpoint accepts a longer request than its limit.
 
 Local layers can repair a missing transient, resonance or spatial tail without replacing the entire asset. Preserve every layer's source and the mix operation. Check the mix at game playback gain, not just isolated and loud. Do not use universal loudness targets for every effect; attack peak, perceived weight and interaction with other sounds matter.
