@@ -15,7 +15,7 @@ Set `kind: "music"` and `instrumental: false`; `provider: "auto"` then selects E
 3. **Fit the length.** Long lyrics in a short piece get rushed or dropped. For a short jingle or tavern song, one verse and one chorus are usually enough. Cues such as “lyrics begin at 8 seconds” or “instrumental only after 35 seconds” place the voice.
 4. **Use original words.** Do not reproduce existing songs or imitate a named artist.
 
-The model treats the prompt as direction: it may change, repeat or skip words. Compare the sung words with the lyrics by listening, or by transcription when nobody can listen, and report differences. Transcription does not judge the singing. Placing each line exactly needs ElevenLabs' composition plan, which this runtime does not send; use an available plugin or SDK operation if the user needs it.
+The model treats the prompt as direction: it may change, repeat or skip words. Compare the sung words with the lyrics by [listening](review-integration.md#listening), or by transcription when nobody can listen, and report differences. Transcription does not judge the singing. Placing each line exactly needs ElevenLabs' composition plan, which this runtime does not send; use an available plugin or SDK operation if the user needs it.
 
 ## Comparing tools
 

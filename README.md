@@ -13,6 +13,7 @@
 | 이름을 말하면 쓰는 도구 | ElevenLabs: 효과음 Sound Effects v3, 배경음악 Music v2.5 / Gemini 3.8 Flash TTS: 목소리, 밀도 강화 후처리 기본 / 로컬(ZONOS3-Small): 단역 목소리, 크레딧 없음. [만드는 법](.agents/skills/game-audio/references/local-voices.md) |
 | “알아서 해줘” | 소리마다 LLM이 도구를 직접 고르고 이유를 알림. [선택 규칙](.agents/skills/game-audio/SKILL.md#choose-the-tool) |
 | 파일 형식 | 항상 WAV와 OGG를 함께 만듦. WAV는 원본·편집용, OGG는 용량이 중요한 게임용. [대상별 선택](.agents/skills/game-audio/references/review-integration.md#wav-or-ogg) |
+| 듣고 검토하기 | 세션이 소리를 직접 들을 수 없으면 Hub의 `hub-audio-understanding` 스킬이 대신 들음. 화면과 맞춰야 하면 `hub-video-understanding`. [듣는 법](.agents/skills/game-audio/references/review-integration.md#listening) |
 | 공통 후처리 | 원본 보관, WAV 변환, 트림·게인·페이드·루프 편집, 대사 밀도 강화, 반복 청취 파일 |
 | 기록 | 작업 ID, 원본/결과 해시, 제공자·모델, 편집 이력, 별도 청취·반복·통합 검수 |
 
@@ -30,10 +31,11 @@
  ├─ 효과음, 환경음 ─────────── hub-soundgen (기본) / "ElevenLabs로"
  ├─ 배경음악 (연주곡) ──────── hub-soundgen (기본, 180초까지) / "ElevenLabs로"
  ├─ 가사가 있는 노래 ───────── ElevenLabs Music (기본): 받은 가사 그대로, 없으면 LLM이 씀
- ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로" / "로컬로" (단역용)
+ ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로" / "로컬로"
  │   ├ 이름 있는 캐릭터 ────── 설명대로 목소리 후보 3개 → 사용자나 LLM이 하나를 골라 저장하고 계속 씀
  │   ├ 행인, 내레이션 ──────── 공개 목소리 중 그 언어의 원어민
- │   └ 외침처럼 격한 대사 ──── 누구에게 어떤 순간에 하는 말인지 정함 → 3번 만들어 하나를 전달
+ │   ├ 외침처럼 격한 대사 ──── 누구에게 어떤 순간에 하는 말인지 정함 → 3번 만들어 하나를 전달
+ │   └ "로컬로" ────────────── comfy-bridge → 내 GPU 서버의 ZONOS3. 단역용, 사투리는 그 사투리로 말한 녹음이 필요
  │
  │  고르는 방식을 바꾸는 말
  ├─ "알아서" ───────────────── 소리마다 LLM이 직접 고름 → 무엇을 왜 골랐는지 알려 줌
@@ -45,7 +47,15 @@
 [편집] 자르기 · 음량 · 페이드 · 루프 → 새 버전 저장, 원본은 보관   ◀── ↩ 는 여기로 돌아옴
  │
  ▼
-[검토] 수치 측정 + 들을 수 있으면 직접 청취
+[검토] 수치 측정 → 전달하기 전에 실제로 들어 봄
+ │
+ ├─ 직접 들을 수 있음 ──────── 세션이 들음
+ ├─ 직접 못 들음 ───────────── hub-audio-understanding: 듣는 AI에게 여러 파일을 한 번에 맡김
+ │   ├ 대사 ────────────────── 대본 없이 감정 확인 → 대본과 비교 → 의심되는 단어만 다시
+ │   ├ 효과음 ──────────────── 무슨 소리로 들리는지, 잘린 곳과 잡음, 빠진 단계
+ │   └ 배경음, 음악 ────────── 루프 이음매, 튀는 소리, 분위기
+ ├─ 화면과 맞춰야 함 ───────── hub-video-understanding: 소리를 켠 영상으로 확인
+ ├─ 외부로 못 보냄 ─────────── 검토 안 함으로 표시하고, 사용자가 들을 파일을 전달
  │
  ├─ 어색함 ─────────────────── 편집으로 고치거나 ↩ 요청한 범위 안에서 다시 만듦
  └─ 합격 ───────────────────── WAV + OGG와 재생 정보 전달
@@ -71,9 +81,10 @@ uv run --no-sync python -m game_audio.cli generate .work/request.json --async
 | ElevenLabs | 목소리와 노래의 기본. 이름을 말하면 다른 소리도 | `.secrets/elevenlabs_api_key` | `ELEVENLABS_API_KEY` | `doctor --online` |
 | Gemini | “Gemini로”라고 한 목소리, 이미 Gemini로 만든 캐릭터 | `.secrets/gemini_api_key` ([발급](https://aistudio.google.com/api-keys)) | `GEMINI_API_KEY`, `GOOGLE_API_KEY` | `gemini-voices` |
 | `hub-soundgen` | 효과음·환경음·배경음악의 기본 | 없음. [Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) 연결이 필요 | 없음 | 그 스킬의 안내를 따름 |
-| 로컬 (ZONOS3-Small) | “로컬로”라고 한 목소리 | 없음. GPU 서버에 연결된 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge) 1.16.0 이상이 필요 | 없음 | `comfy-bridge capabilities` |
+| `hub-audio-understanding` | 만드는 도구가 아니라 완성된 소리를 듣는 도구 | 없음. 같은 Account Hub 연결을 씀 | 없음 | 그 스킬의 안내를 따름 |
+| 로컬 (ZONOS3-Small) | “로컬로”라고 한 목소리 | 없음. GPU 서버에 연결된 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge) 1.17.0 이상이 필요 | 없음 | `comfy-bridge capabilities` |
 
-키가 없으면 필요하다고 알리고 멈춥니다. 다른 제공자로 바꾸지 않습니다. `only_local`로 두면 이 런타임의 모든 생성을 막고 Hub도 쓰지 않습니다. 가져오기와 편집, 내 서버에서 만드는 로컬 목소리는 됩니다.
+키가 없으면 필요하다고 알리고 멈춥니다. 다른 제공자로 바꾸지 않습니다. `only_local`로 두면 이 런타임의 모든 생성을 막고 Hub도 쓰지 않습니다. 듣는 일도 사용자에게 맡깁니다. 가져오기와 편집, 내 서버에서 만드는 로컬 목소리는 됩니다.
 
 ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다. 실제로 인증된 도구가 있으면 키를 다시 요구하지 않고 쓰며, 그 결과는 `import`로 가져옵니다.
 
@@ -101,7 +112,7 @@ ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다.
 
 모든 대사에는 짧은 연기 지시를 넣습니다. 외침이나 울음만이 아니라 평범한 말에도 누구에게 어떤 태도로 말하는지 적어야 국어책 읽는 소리가 되지 않습니다.
 
-만든 대사는 감정과 발음을 나누어 검토합니다. 소리를 듣는 AI에게 대본 없이 먼저 들려줘 의도한 감정으로 들리는지 보고, 그다음 대본과 비교하고, 의심되는 단어는 따로 다시 듣습니다. [검토 기준](.agents/skills/game-audio/references/review-integration.md#listening-to-a-spoken-line)
+만든 대사는 감정과 발음을 나누어 검토합니다. 세션이 직접 듣지 못하면 `hub-audio-understanding`에 맡깁니다. 대본 없이 먼저 들려줘 의도한 감정으로 들리는지 보고, 그다음 대본과 비교하고, 의심되는 단어는 따로 다시 듣습니다. [검토 기준](.agents/skills/game-audio/references/review-integration.md#listening-to-a-spoken-line)
 
 이미 채택한 캐릭터는 기본값이 바뀌어도 제공자·모델·목소리를 그대로 씁니다. 목소리의 voice ID·설계문·샘플과 대사 WAV를 함께 보관합니다.
 
@@ -115,7 +126,10 @@ ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다.
 **로컬 목소리**는 “로컬로”라고 하면 쓰고, “알아서 해줘”라고 하면 단역에 쓸 수 있습니다. 만드는 법은 [로컬 음성 안내](.agents/skills/game-audio/references/local-voices.md)에 있습니다.
 
 - 크레딧과 키가 들지 않고, 발음이 또렷하고, 목소리가 일정합니다. **행인·경비병·상점 주인·안내 음성 같은 단역**에 알맞습니다.
-- **주연과 사투리 인물에는 맞지 않습니다.** 웃음·외침·울음이 평소 말투에 가깝고, 지금 `comfy-bridge`는 모든 한국어 대사를 서울말로 지시합니다. 한국어와 영어만 됩니다.
+- **저장한 녹음이 결과를 정합니다.** 새 대사는 그 녹음의 억양과 말투를 따라 합니다. 설명만으로 지은 목소리는 웃음·속삭임·울음이 평소 말투에 가깝고 사투리 억양이 옅습니다.
+- **사투리 인물에는 그 사투리로 말한 녹음이 필요합니다.** 15초 이하로 자른 녹음과 그 대사로 저장하면 평범한 말의 억양이 살아납니다. 속삭임에서는 여전히 옅습니다. 말한 사람의 허락을 받은 녹음만 쓰세요.
+- 주연과 중요한 장면은 ElevenLabs가 낫습니다. 로컬은 한국어와 영어만 됩니다.
+- 외침·속삭임·울음에는 장면 설명과 함께 대사 앞에 `[shouts]`, `[whispers]`, `[crying]`을 붙입니다. 같은 지시라도 태그가 있을 때 속삭임과 울음이 훨씬 살아났습니다.
 - 계속 나올 인물은 평소 말투를 고르고, 그 목소리로 외침과 조용한 말을 만들어 셋을 한 목소리로 저장합니다. 저장한 폴더는 공개하지 않습니다.
 
 ## 요청 파일
@@ -132,7 +146,7 @@ ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다.
 
 Gemini·ElevenLabs 음원 생성은 일시적인 HTTP 500·502·503·504·429에 기본 2회 재시도합니다. 시도 기록이 작업에 남아 재개해도 횟수가 다시 시작되지 않습니다. `max_retries: 0`으로 끌 수 있습니다. 응답을 잃은 요청은 다시 보내지 않고 기존 결과를 먼저 확인합니다. 목소리 만들기와 저장은 자동으로 재시도하지 않습니다. 자세한 내용은 [재시도와 복구](.agents/skills/game-audio/references/retries.md)에 있습니다.
 
-호출이 성공했다고 소리가 좋은 것은 아니므로 청취 결과는 따로 기록합니다. Eleven Music의 용도별 이용 조건도 따로 기록하며, 근거가 없으면 미확인으로 남깁니다. 생성은 막지 않지만 게임 출시 권한으로 자동 승인하지도 않습니다.
+호출이 성공했다고 소리가 좋은 것은 아니므로 청취 결과는 누가 어떻게 들었는지와 함께 따로 기록합니다. Hub로 들려주면 그 음원과 질문이 해당 AI 서비스(기본 GPT)로 전송됩니다. Eleven Music의 용도별 이용 조건도 따로 기록하며, 근거가 없으면 미확인으로 남깁니다. 생성은 막지 않지만 게임 출시 권한으로 자동 승인하지도 않습니다.
 
 ## 테마파크 비교 플레이어
 

@@ -52,6 +52,9 @@ Install FFmpeg and the core Python dependencies for import, edits and analysis.
 Effects, ambience and instrumental music come from the `hub-soundgen` skill: install it and
 connect Account Hub MCP as its own documentation describes. The runtime needs no
 key for that route; import the WAV on the computer that ran the Hub.
+The same connection serves `hub-audio-understanding`, which listens to finished sounds when the
+session cannot. Without it everything still works, but takes stay unreviewed until the user has
+heard them. The files to be heard must lie on the computer that runs the Hub.
 For ElevenLabs, the default for speech and songs with lyrics, use an already authenticated tool or the runtime's
 `.secrets/elevenlabs_api_key` / `ELEVENLABS_API_KEY`; do not copy Windows path
 settings or its .venv to Linux. Use `doctor --online` for a read-only validation.
@@ -59,7 +62,7 @@ For Gemini voices, needed only when they are used, save `.secrets/gemini_api_key
 run `gemini-voices` as a separate read-only access check; see
 [voices with Gemini](gemini-voices.md). Neither route needs a GPU or a
 downloaded generation model; the runtime has no local generator. Local speech needs
-`comfy-bridge` 1.16.0 or later, connected to the operator's Comfy3D gateway; see
+`comfy-bridge` 1.17.0 or later, connected to the operator's Comfy3D gateway; see
 [local voices](local-voices.md).
 
 For an authorized key transfer, copy only the selected provider key files over

@@ -15,13 +15,43 @@ For short-dialogue or postprocessing A/B tests, measure the rendered preview's a
 
 Review each requested take that will be delivered. Inspect onsets/tails for cuts, unwanted extra events, noise or metallic artifacts, perspective, identity consistency and suitability at the intended gain. Repetition review should include relevant spacing and overlap; BGM/ambience loops need multiple cycles. If the game mixes cues together, evaluate masking at the actual mix level.
 
-Only an audio-capable perception tool or actual listener report establishes listening evidence. Playing/rendering a player for the user is not proof the agent heard it. ASR and spectral images are diagnostic aids. An agent that cannot hear may use the `hub-audio-understanding` skill: pass the takes as separate, shuffled files with neutral names (`01.wav`, `02.wav`) and do not say which take is which. `hub-video-understanding` is for sound that must fit a picture. Speech follows [listening to a spoken line](#listening-to-a-spoken-line). Scores vary between sessions, so rely on differences found within one session. If listening is unavailable, deliver/play a preview, leave `listening: unreviewed` and state what remains for a listener. Do not silently turn user feedback on one take into approval of all variants.
+## Listening
+
+Every take you deliver is heard first, and so are all candidates before a choice. What counts is a session that really takes in the sound, a listening tool, or a person's report. An opened file, a player shown to the user, a transcript or a spectrum does not count.
+
+| Situation | Who listens |
+| --- | --- |
+| This session can hear audio files | You. For a question that must stay blind, such as the first step for speech, use the next row if you already know the script or the brief |
+| It cannot | The `hub-audio-understanding` skill, without asking first. It owns the route, file limits, follow-up and recovery; follow it as written. The files and your question go to its provider |
+| The sound must fit a picture | `hub-video-understanding`, on a recording with its sound |
+| Nothing may leave the machine, `only_local` is set, or no listener is available | The user. Deliver playable previews, leave `listening: unreviewed` and say what remains to be heard |
+
+“로컬로” said about a voice names the generator; it does not rule out the Hub's listener.
+
+**Prepare the call.** Put everything you want to compare into one call: takes, candidates, references. Eighteen short clips in one call each got a usable note. Scores for one file move between calls, so compare only inside one. Shuffle the clips, name them neutrally (`01.wav`, `02.wav`), give each one constant gain so that loudness does not decide, and keep the key. Do not ask again what saved observations already answer; a second call needs a new question.
+
+**Ask what suits the sound.** Except for speech one call is usually enough: ask the first column without revealing the brief, then hold the answers against the brief yourself.
+
+| Sound | Ask the listener | Compare with the brief |
+| --- | --- | --- |
+| Effects | What happens, in order; how it starts and ends; weight and distance; sounds that do not belong, with their time | Is every stage there, and does it read as the intended action? |
+| Ambience and other loops | Is a join audible, when, and what gives it away? Which sounds stand out when it repeats? | Does it stay in the background at the intended level? |
+| Music | Mood and how it develops, unwanted voices, the join | Does it serve the scene? For a song, the sung words against the lyrics |
+| Speech | [Its own three steps](#listening-to-a-spoken-line) | |
+
+For a join, `audition loop.wav --repeat 2 --output twice.wav` plays the file twice without a gap; the join lies at the length of the file. Pass the four seconds before and after it as one interval, uncompressed (`transport: "pcm"`), among intervals without a join, and do not say which is which.
+
+Observed on 2026-12-31 with faults built into finished sounds, one blind call each, by the Hub's default listener: of 12 effects it called all 6 intact ones clean and named 5 of 6 faults (two cut tails, a missing attack, a doubled hit, clicks). The sixth was a chest without its creak: it described the gap but could not call it a fault, because only the brief shows that a stage is missing. Of 10 loop excerpts it raised no alarm on the 3 without a join and was certain about a 0.12 s gap, but only suspected the place where 0.31 s of music was missing. Check a weak suspicion about music against the beat yourself, and say so if it stays open.
+
+Do not turn the user's feedback on one take into approval of all variants.
+
+## Saving a review
 
 The `review` command stores `audio_sha256`, statuses, method, listened ranges, evidence, findings and untested criteria in a sidecar; prior review records are preserved. New audio revisions begin unreviewed. Status `pass` cannot be inferred from empty warnings. Source hashes protect provenance, not aesthetic quality.
 
 ## Choosing a voice
 
-For the candidates of one character, before any line is made. Put them all into one call, shuffled and numbered, each at one constant gain so that loudness does not decide. Two separate calls:
+For the candidates of one character, before any line is made. [Prepare the call](#listening) with all of them. Two separate calls:
 
 1. **Without the description.** Per clip: age, pitch, texture, pace, manner and accent, whether it is one person throughout, and every artifact.
 2. **With the role.** What the character is, what they must be able to do, and also a clip of every voice already chosen for the cast. Which candidates fit, which hold up in the loudest and the quietest part, which could be confused with someone else? For a new cast, compare the favourites of all characters with each other at the end.
@@ -30,7 +60,7 @@ First rule out: artifacts, a voice that changes into another person, an accent t
 
 ## Listening to a spoken line
 
-For speech from any provider. The questions are the same for a person and for a listening tool; several lines fit into one call (12 worked). First write down for yourself what the line has to do: the feeling, the word where it changes, how strong it is, who hears it and from how far. Then ask in this order, each step in its own call, because a later step gives away the answer to an earlier one.
+For speech from any provider. The questions are the same for a person and for a [listening tool](#listening); several lines fit into one call. First write down for yourself what the line has to do: the feeling, the word where it changes, how strong it is, who hears it and from how far. Then ask in this order, each step in its own call, because a later step gives away the answer to an earlier one.
 
 1. **Feeling, without the script.** For every line; an ordinary one has a listener and an attitude too, and reading aloud is a fault. Shuffle the clips and reveal neither script, scene nor intention. Ask for the feeling at the start and at the end, its strength, the word where it changes, who is addressed and from how far, what the speaker does with the words (ordering, begging, mocking), which audible things show it, and every sound that is not a word. Compare the answers with your notes.
 2. **Words and takes, with the script.** For every line. For a character add their [reference](elevenlabs-voices.md#record-the-choice) as a marked clip. Ask for the words spelled as they sound, each deviation from the script, damaged starts or ends, stray sounds, what separates the takes of one line, and whether each sounds like the person in the reference.
