@@ -343,6 +343,7 @@ def _execute(root, record, path):
         generator = {"provider": request.provider, "model": request.model, "transport": request.transport}
     else:
         generator = (parent or {}).get("generator", {"provider": "supplied", "model": "unknown"})
+    origin = getattr(request, "origin", None)
     playback = request.playback
     if playback is None:
         playback = Playback.model_validate((parent or {}).get("playback", {}))
@@ -361,6 +362,7 @@ def _execute(root, record, path):
                                                           else (parent or {}).get("kind", "unknown")),
                 "purpose": getattr(request, "purpose", "") or (parent or {}).get("purpose", ""),
                 "generator": generator,
+                "origin": origin.model_dump() if origin else (parent or {}).get("origin"),
                 "playback": playback.model_dump(), "takes": takes, "completed_at": now(),
                 "completion_scope": "Files exported; consult hash-bound review sidecars for quality approval"}
     write_json(manifest_path, manifest)

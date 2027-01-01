@@ -111,7 +111,7 @@ The model does not repeat small differences either. When it met the same two fil
 
 ## Playback contract
 
-Use the manifest's `playback` fields for the selected intent, 2D/3D placement, variation no-repeat, pitch/gain ranges, max voices, cooldown, sync anchor and notes. Defaults are neutral starting values. These are suggestions until an actual engine adapter implements them. No engine is chosen for an unknown target.
+Use the manifest's `playback` fields for the selected intent, 2D/3D placement, variation no-repeat, pitch/gain ranges, max voices, cooldown, music lowering, sync anchor and notes. Max voices and cooldown count for the game event, across all its recordings; [starting values](sound-design.md#crowded-scenes) are in the design guide. Defaults are neutral starting values. These are suggestions until an actual engine adapter implements them. No engine is chosen for an unknown target.
 
 For requested integration, inspect the project's real events, mixer buses, import settings, asset conventions and target platforms. Preserve working project conventions. Register/trigger the new audio and verify the affected scene or operation. A file copying successfully does not establish playback correctness. Choose export sample rate, channel layout and runtime compression from the project's needs.
 

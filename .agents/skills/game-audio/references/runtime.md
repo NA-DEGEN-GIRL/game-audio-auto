@@ -24,6 +24,9 @@ Install FFmpeg on PATH (or set `ffmpeg` in `audio-system.local.json`). Use `--ro
 | `plan request.json` | Validate generation and show provider, count, estimate and blockers; no submission |
 | `generate request.json --async` | Start the specified takes and return a job ID |
 | `import import.json` | Snapshot existing supplied, plugin or Hub audio, export locally and record provenance |
+| `free-search WORDS… [--without W] [--min-takes N] [--limit N] [--with-credit]` | Find [free recordings](free-sounds.md) by name. Commas separate alternatives, every argument must match |
+| `free-get ID [--takes 1,3-5] [--output DIR]` | Download and measure recordings of one set, on request with neutral listening copies; does not listen |
+| `free-import ID --name NAME [--takes 1,3-5] [--kind sfx\|ambience] [--trim] [--peak-db DB] [--channels mono] [--max-voices N] [--cooldown-ms MS]` | Import chosen recordings with their origin; several become `NAME_01`, `NAME_02`, … |
 | `edit edit.json [--async]` | Create a revision with trim/gain/fades/loop processing |
 | `finish-dialogue finish.json [--async]` | Create a local density-finished child revision while preserving the source |
 | `job JOB_ID` | Inspect progress, outputs or failure |
@@ -135,6 +138,18 @@ A finished `hub-soundgen` file:
 ```
 
 `source` is the verified `wavPath`, on the computer that ran the Hub. For OpenAI Sound used natively in a ChatGPT session set `transport: "plugin"` and its task ID. An ElevenLabs plugin file uses `provider: "elevenlabs"`, its model and `transport: "plugin"`. A local line uses `provider: "comfy_bridge"` and `transport: "local"`; see [the example](local-voices.md#into-the-library).
+
+A recording somebody else made, found outside `free-import`, carries its origin. `license` and `url` are required, and `credit` as well for CC BY:
+
+```json
+{
+  "name": "bell_tower", "kind": "sfx", "source": "/absolute/downloads/bell.wav",
+  "origin": {"url": "https://example.org/bell.wav", "page": "https://example.org/bell",
+             "license": "CC BY 4.0", "credit": "“Bell” by A. Recordist, CC BY 4.0"}
+}
+```
+
+The manifest keeps `origin`, and edited versions inherit it. `free-import` fills it in by itself.
 
 Use actual metadata or `unknown`; do not invent IDs. `source_sha256` can bind the intended source. Import never uploads or regenerates audio. It preserves the raw input, then exports a WAV and its OGG copy. Audio that is above full scale after conversion, which a mix from stereo to mono alone can cause, is lowered by one constant gain to a peak of -0.1 dBFS; the job's `warnings` and `headroom_gain_db` in the analysis say by how much, and the untouched source stays in the revision. Distortion already in the source remains. `export.subtype: "FLOAT"` keeps the original level. `edit` still refuses a gain that would clip.
 

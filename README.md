@@ -8,6 +8,7 @@
 | --- | --- |
 | 게임별 판단 | `game-audio` 스킬: 사운드 구성, 변주, 루프, 타이밍, 검수 |
 | 효과음·환경음·배경음악 | 기본은 [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)의 `hub-soundgen` 스킬(OpenAI Sound). 완성된 WAV를 `import`로 가져와 편집·검수 |
+| 짧고 자주 나는 소리 | 발소리·타격·줍기·클릭은 공개 무료 음원 약 16,000개에서 먼저 찾음. 이름을 가리고 들어 본 뒤 고르고, 맞는 것이 없으면 생성. [쓰는 법](.agents/skills/game-audio/references/free-sounds.md) |
 | 사람 목소리 | 기본은 ElevenLabs v4. 캐릭터마다 목소리를 새로 설계하거나 공개 목소리 중 원어민을 고르고, 같은 voice ID로 상황별 연기를 생성. [만드는 법](.agents/skills/game-audio/references/elevenlabs-voices.md) |
 | 가사가 있는 노래 | 기본은 ElevenLabs Music v2.5. 가사를 받거나 LLM이 씀. [만드는 법](.agents/skills/game-audio/references/music.md#songs-with-lyrics) |
 | 이름을 말하면 쓰는 도구 | ElevenLabs: 효과음 Sound Effects v3, 배경음악 Music v2.5 / Gemini 3.8 Flash TTS: 목소리, 밀도 강화 후처리 기본 / 로컬(ZONOS3-Small): 단역 목소리, 크레딧 없음. [만드는 법](.agents/skills/game-audio/references/local-voices.md) |
@@ -15,7 +16,7 @@
 | 파일 형식 | 항상 WAV와 OGG를 함께 만듦. WAV는 원본·편집용, OGG는 용량이 중요한 게임용. [대상별 선택](.agents/skills/game-audio/references/review-integration.md#wav-or-ogg) |
 | 듣고 검토하기 | 세션이 소리를 직접 들을 수 없으면 Hub의 `hub-audio-understanding` 스킬이 대신 들음. 화면과 맞춰야 하면 `hub-video-understanding`. [듣는 법](.agents/skills/game-audio/references/review-integration.md#listening) |
 | 공통 후처리 | 원본 보관, WAV 변환, 트림·게인·페이드·루프 편집, 대사 밀도 강화, 반복 청취 파일 |
-| 기록 | 작업 ID, 원본/결과 해시, 제공자·모델, 편집 이력, 별도 청취·반복·통합 검수 |
+| 기록 | 작업 ID, 원본/결과 해시, 제공자·모델, 무료 음원의 주소와 출처 표기 문구, 편집 이력, 별도 청취·반복·통합 검수 |
 
 ## 흐름과 기본값
 
@@ -28,7 +29,8 @@
 [LLM] 어떤 사건의 소리인지, 길이와 분위기를 정함
  │
  │  소리 종류마다 정해진 기본 도구
- ├─ 효과음, 환경음 ─────────── hub-soundgen (기본) / "ElevenLabs로"
+ ├─ 짧고 자주 나는 효과음 ──── 무료 음원 검색 → 들어 보고 한 묶음을 고름 → 없으면 hub-soundgen
+ ├─ 그 밖의 효과음, 환경음 ─── hub-soundgen (기본) / "ElevenLabs로" / "무료 소리로"
  ├─ 배경음악 (연주곡) ──────── hub-soundgen (기본, 180초까지) / "ElevenLabs로"
  ├─ 가사가 있는 노래 ───────── ElevenLabs Music (기본): 받은 가사 그대로, 없으면 LLM이 씀
  ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로" / "로컬로"
@@ -94,6 +96,23 @@ ElevenLabs 플러그인을 설치했다고 인증까지 된 것은 아닙니다.
 | [SKILL.md](.agents/skills/game-audio/SKILL.md) | 에이전트가 따르는 규칙 |
 | [runtime.md](.agents/skills/game-audio/references/runtime.md) | 정확한 명령과 요청 예시 |
 | [설치 안내](.agents/skills/game-audio/references/execution-setup.ko.md) | SSH/Linux에서 쓰기. 스킬 문서만 복사해서는 안 되고 런타임·FFmpeg·키도 그 컴퓨터에 있어야 합니다 |
+
+## 무료 음원
+
+발소리처럼 짧고 자주 나는 소리는 여러 번 녹음한 묶음이 필요합니다. 이런 소리는 공개 음원에 이미 좋은 묶음이 많아서 먼저 찾아봅니다. 음원을 올리지 않고 키도 필요 없습니다.
+
+| 단계 | 명령 |
+| --- | --- |
+| 이름으로 찾기 | `free-search step,footstep stone,concrete --min-takes 4` |
+| 받아서 재고, 이름을 가린 청취용 파일 만들기 | `free-get ID --takes 1-5 --output 폴더` |
+| 고른 것만 가져오기 | `free-import ID --name step_stone --takes 1-3,5 --trim --peak-db -6` |
+
+- **이름만 믿지 않습니다.** 시험에서 이름으로 고른 24개 중 확실히 맞은 것은 9개 정도였습니다. 그래서 이름을 가리고 들어 본 뒤 고릅니다.
+- **한 소리는 한 묶음에서 고릅니다.** 여러 묶음을 섞으면 같은 무기나 같은 사람의 발소리로 들리지 않습니다.
+- **상자 열기처럼 단계가 이어지는 소리나 구체적인 장면은 생성이 낫습니다.** 늑대, 말, 물레방아, 주막, 국악기는 무료 음원에 쓸 만한 것이 거의 없었습니다.
+- **출처 표기가 필요 없는 음원이 기본입니다.** 표기가 필요한 묶음은 `--with-credit`을 붙일 때만 나오고, 게임에 넣을 문구가 결과와 기록에 함께 남습니다.
+
+자주 나는 소리에 필요한 녹음 수, 동시에 울리는 수와 간격, 중요한 소리에서 음악을 낮추는 값은 [소리 설계 안내](.agents/skills/game-audio/references/sound-design.md#repeated-sounds)에 있습니다.
 
 ## 목소리
 

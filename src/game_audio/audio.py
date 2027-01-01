@@ -28,7 +28,8 @@ def decode(source: Path, output: Path, sample_rate=48000, channels="preserve", f
     if not source.is_file():
         raise ValueError("Audio source does not exist")
     output.parent.mkdir(parents=True, exist_ok=True)
-    arguments = ["-y", "-i", str(source), "-vn", "-ar", str(sample_rate)]
+    # Files from elsewhere may be playlists in disguise; only local files are ever opened.
+    arguments = ["-y", "-protocol_whitelist", "file", "-i", str(source), "-vn", "-ar", str(sample_rate)]
     if channels != "preserve":
         arguments += ["-ac", "1" if channels == "mono" else "2"]
     run_ffmpeg([*arguments, "-c:a", "pcm_f32le", str(output)], ffmpeg)

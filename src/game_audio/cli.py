@@ -74,6 +74,27 @@ def parser():
     recovery.add_argument("job_id")
     recovery.add_argument("--take", type=int, required=True)
     recovery.add_argument("--history-id", required=True)
+    free = sub.add_parser("free-search", help="Find free recordings by name; nothing is uploaded")
+    free.add_argument("words", nargs="+", help="English. Commas separate alternatives, every argument must match: "
+                                               "step,footstep stone,concrete")
+    free.add_argument("--without", default="", help="Words that must not occur, separated by commas")
+    free.add_argument("--min-takes", type=int, default=1, help="Only sets with at least this many recordings")
+    free.add_argument("--limit", type=int, default=12)
+    free.add_argument("--with-credit", action="store_true", help="Also show sounds that need a credit line")
+    fetch = sub.add_parser("free-get", help="Download and measure recordings of one set; does not listen")
+    fetch.add_argument("id")
+    fetch.add_argument("--takes", default="", help="For example 1,3-5; default is the first eight")
+    fetch.add_argument("--output", type=Path, help="Also write listening copies with neutral names to this folder")
+    bring = sub.add_parser("free-import", help="Bring chosen recordings into the library with their origin")
+    bring.add_argument("id")
+    bring.add_argument("--name", required=True, help="Asset name; several takes become NAME_01, NAME_02, …")
+    bring.add_argument("--takes", default="", help="For example 1,3-5; default is the first")
+    bring.add_argument("--kind", choices=["sfx", "ambience"], default="sfx")
+    bring.add_argument("--trim", action="store_true", help="Cut the silence at both ends; not for loops")
+    bring.add_argument("--peak-db", type=float, help="One gain for the whole set; its loudest take peaks here")
+    bring.add_argument("--channels", choices=["preserve", "mono", "stereo"], default="preserve")
+    bring.add_argument("--max-voices", type=int, help="How many of this event may sound at once")
+    bring.add_argument("--cooldown-ms", type=int, help="Shortest gap between two starts of this event")
     analysis = sub.add_parser("analyze", help="Measure an existing PCM/WAV file; does not listen")
     analysis.add_argument("file", type=Path)
     preview = sub.add_parser("audition", help="Make listening/repetition previews without changing masters")
@@ -174,6 +195,17 @@ def execute(args):
                 return client.recover_history(take, args.history_id)
         finally:
             client.close()
+    if command in ("free-search", "free-get", "free-import"):
+        from .free_sounds import bring_in, get, search
+        if command == "free-search":
+            return search(root, settings, args.words, args.without, args.min_takes, args.limit, args.with_credit)
+        if command == "free-get":
+            output = resolve(root, str(args.output)) if args.output else None
+            return get(root, settings, args.id, args.takes, output, settings.ffmpeg)
+        if args.peak_db is not None and not -60 <= args.peak_db <= -0.1:
+            raise ValueError("peak-db must be between -60 and -0.1")
+        return bring_in(root, settings, args.id, args.name, args.kind, args.takes, args.trim, args.peak_db,
+                        args.channels, args.max_voices, args.cooldown_ms)
     if command == "analyze":
         return measure(resolve(root, str(args.file)))
     if command == "audition":

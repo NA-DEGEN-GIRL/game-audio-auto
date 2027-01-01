@@ -27,6 +27,8 @@ class Playback(StrictModel):
     gain_range_db: tuple[float, float] = (0.0, 0.0)
     max_voices: int | None = Field(None, ge=1)
     cooldown_ms: int | None = Field(None, ge=0)
+    # For an important sound: how far the music goes down while it plays.
+    music_duck_db: float | None = Field(None, ge=-24, le=0)
     sync_anchor_seconds: float | None = Field(None, ge=0)
     notes: str = ""
 
@@ -36,6 +38,21 @@ class Playback(StrictModel):
             raise ValueError("pitch_range must be positive and increasing")
         if self.gain_range_db[0] > self.gain_range_db[1]:
             raise ValueError("gain_range_db must be increasing")
+        return self
+
+
+class Origin(StrictModel):
+    """Where a recording made by somebody else comes from. Edited versions keep it."""
+    url: str = Field(min_length=1)
+    page: str = ""
+    license: str = Field(min_length=1)
+    # The line the game has to show. Empty when the licence asks for none.
+    credit: str = ""
+
+    @model_validator(mode="after")
+    def credit_for_attribution(self):
+        if self.license.lower().replace("-", " ").startswith("cc by") and not self.credit:
+            raise ValueError("A CC BY recording needs its credit line")
         return self
 
 
@@ -143,6 +160,8 @@ class ImportRequest(StrictModel):
     transport: Literal["supplied", "plugin", "sdk", "local", "hub"] = "supplied"
     request_id: str | None = None
     prompt: str = ""
+    # For a recording somebody else made, such as one from a free library.
+    origin: Origin | None = None
     notes: str = ""
     purpose: str = ""
     export: Export = Field(default_factory=Export)
