@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -169,6 +170,16 @@ def test_async_worker_finishes_and_can_be_queried(tmp_path, fixture_audio):
         time.sleep(0.1)
     assert result["status"] == "completed", result
     assert verify_manifest(Path(result["revision"]))["takes"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Only Windows refuses to replace a file that is being read")
+def test_record_is_written_although_someone_is_reading_it(tmp_path):
+    path = tmp_path / "job.json"
+    write_json(path, {"status": "running"})
+    reader = path.open()
+    threading.Timer(0.2, reader.close).start()
+    write_json(path, {"status": "completed"})
+    assert read_json(path) == {"status": "completed"} and [x.name for x in tmp_path.iterdir()] == ["job.json"]
 
 
 def test_skill_wrapper_resolves_runtime_from_another_working_directory(tmp_path):

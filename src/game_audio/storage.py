@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,15 +17,30 @@ def digest(path: Path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def _patiently(action):
+    """Windows refuses to replace a file while another process reads it, and to open it during the replacement.
+
+    Without the wait, asking for a job's state at the wrong moment made the worker record a finished job as failed.
+    """
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > deadline:
+                raise
+            time.sleep(0.01)
+
+
 def read_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    return json.loads(_patiently(lambda: path.read_text(encoding="utf-8-sig")))
 
 
 def write_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
-    os.replace(temporary, path)
+    _patiently(lambda: os.replace(temporary, path))
 
 
 def resolve(root: Path, value: str):
